@@ -1,0 +1,66 @@
+{
+  "folds": [
+    {
+      "fold": 1,
+      "train_end": "2023-01-01",
+      "validation_end": "2024-01-01",
+      "test_end": "2025-01-01",
+      "final_equity": 9104.050823983982,
+      "return_pct": -8.959491760160176,
+      "max_drawdown_pct": 12.683731529777164,
+      "trades": 52,
+      "win_rate_pct": 36.53846153846153,
+      "profit_factor": 0.7073025187403398,
+      "best_params": {
+        "buy_p": 0.5412163701826603,
+        "sell_p": 0.5398322953245404,
+        "rvol": 1.6936082972240663,
+        "ema": 0.0011613311110830265,
+        "sweep": 1,
+        "fvg": 0,
+        "breakout": 0,
+        "atr_mult": 1.807913333960939,
+        "rr": 1.948106435400327,
+        "cooldown": 5,
+        "leverage": 2.1762080853167522,
+        "maxhold": 29,
+        "fee_bps": 5,
+        "slip_bps": 2
+      }
+    },
+    {
+      "fold": 2,
+      "train_end": "2024-01-01",
+      "validation_end": "2025-01-01",
+      "test_end": "2026-01-01",
+      "final_equity": 9453.567541206416,
+      "return_pct": -5.464324587935843,
+      "max_drawdown_pct": 7.812766678742955,
+      "trades": 18,
+      "win_rate_pct": 22.22222222222222,
+      "profit_factor": 0.5405593532086944,
+      "best_params": {
+        "buy_p": 0.5036510215365904,
+        "sell_p": 0.5365807441481132,
+        "rvol": 0.6690198171278567,
+        "ema": 0.0034131906368472745,
+        "sweep": 0,
+        "fvg": 0,
+        "breakout": 1,
+        "atr_mult": 2.5294542701117346,
+        "rr": 2.0318275630004354,
+        "cooldown": 15,
+        "leverage": 1.5984118316440483,
+        "maxhold": 57,
+        "fee_bps": 5,
+        "slip_bps": 2
+      }
+    }
+  ],
+  "warnings": [
+    "Experimental: 15m stop/target fills, not yet 1m execution.",
+    "No funding, liquidation, or maintenance margin tiers.",
+    "Only two walk-forward folds; 2026 reserved as final untouched holdout.",
+    "No live trading or guaranteed profitability."
+  ]
+}

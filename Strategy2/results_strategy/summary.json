@@ -1,0 +1,14 @@
+{
+  "starting_capital": 10000.0,
+  "final_equity": 7630.04,
+  "net_profit": -2369.96,
+  "return_pct": -23.7,
+  "max_drawdown_pct": 28.09,
+  "trades": 160,
+  "wins": 52,
+  "win_rate_pct": 32.5,
+  "profit_factor": 0.751,
+  "buy_trades": 73,
+  "short_trades": 87,
+  "limitations": "15m OHLC execution; conservative stop-first; no funding, liquidation, maintenance margin or 1m intrabar fills. Single historical run, not walk-forward."
+}

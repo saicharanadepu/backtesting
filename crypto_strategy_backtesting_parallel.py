@@ -176,6 +176,7 @@ def normalize_candles(path: Path) -> pd.DataFrame:
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
+    st.caption("DIRECT LOCAL v3 | No Job Monitor | One trade per checkpoint")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
     page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
@@ -349,7 +350,8 @@ def main():
     try:
         importlib.invalidate_caches()
         from smc_strategy_registry import STRATEGIES, configuration_ids
-        from local_direction_runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id
+        from local_direction_runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id, compatible_detect
+        st.caption(f"Runner source: {sys.modules[\"local_direction_runner\"].__file__}")
         from backtesting_lab.context import build_context
         if "progress" not in inspect.signature(run_batch).parameters:
             st.error(
@@ -471,7 +473,7 @@ def main():
                 sid,side=task.split("|")
                 parts=sid.split(":")
                 model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
-                db=checkpoint_root/(hashlib.sha256(repr((task,start_ts,end_ts,entry_tf,htf,keys)).encode()).hexdigest()+".sqlite3")
+                db=checkpoint_root/(hashlib.sha256(repr(("direct-v3",task,start_ts,end_ts,entry_tf,htf,keys)).encode()).hexdigest()+".sqlite3")
                 status.write(f"Testing {task} ({idx+1}/{len(task_ids)})")
                 try:
                     while True:
@@ -481,6 +483,7 @@ def main():
                         losses=sum(x["status"]=="SL" for x in rows)
                         n=wins+losses
                         summary={"Strategy":sid,"Side":side,"Trades":n,"Wins":wins,"Losses":losses,"Win rate %":round(100*wins/n,2) if n else None,"Net R":round(sum(float(x.get("net_r") or 0) for x in rows),3)}
+                        status.write(f"Testing {task} ({idx+1}/{len(task_ids)}) — {n} resolved trades")
                         if result["target_reached"] or result["exhausted"] or not result["resolved"]: break
                     results.append(summary)
                 except Exception as exc:

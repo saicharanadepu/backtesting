@@ -2,7 +2,11 @@
 import json
 import sqlite3
 from pathlib import Path
-from smc_monitor import advance, MODELS, detect, strategy_id
+from smc_monitor import advance, MODELS, detect, strategy_id as base_strategy_id
+from local_price_action import MODELS as PA_MODELS, detect_price_action
+
+def strategy_id(model):
+    return model if model in PA_MODELS else base_strategy_id(model)
 import pandas as pd
 from backtesting_lab.context import build_context, closed_context
 from adaptive_smc_rsi import VARIANTS, confirmations
@@ -14,7 +18,7 @@ DEFAULT_RESULTS = Path.home() / "CryptoBacktesting" / "btc_results.sqlite3"
 
 def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both"):
     """Run one base model, preserving state between nonoverlapping batches."""
-    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or model not in MODELS or not 1<=limit<=500 or start>=end:
+    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not 1<=limit<=500 or start>=end:
         raise ValueError("Invalid batch settings")
     if direction not in ("Both","BUY","SELL"): raise ValueError("Unsupported direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
@@ -119,7 +123,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                     if signal_cache is not None and cache_key in signal_cache:
                         out=signal_cache[cache_key]
                     else:
-                        out=detect(window,side,model,htf,peer_closed)
+                        out=detect_price_action(window,side,model) if model in PA_MODELS else detect(window,side,model,htf,peer_closed)
                         if signal_cache is not None:
                             signal_cache[cache_key]=out
                     if "Reference entry" not in out: continue

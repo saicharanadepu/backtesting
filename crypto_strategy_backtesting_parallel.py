@@ -179,7 +179,11 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.sidebar.radio("Workspace", ["Run backtest", "Results dashboard"])
+    page = st.sidebar.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard"])
+    if page == "Job monitor":
+        from job_monitor import monitor
+        monitor()
+        return
     if page == "Results dashboard":
         dashboard()
         return
@@ -447,74 +451,19 @@ def main():
                 raise ValueError("Not enough historical candles for warmup and selected date range.")
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
-            overall_progress = st.progress(0.0, text="Starting parallel workers…")
-            status = st.empty()
-            live_table = st.empty()
-            results, all_trades = [], []
-            states = {sid: {"Strategy": sid, "State": "Queued"} for sid in selected_ids}
+            import subprocess
             htf = tuple(confirmation_frames) if htf_enabled else ()
-            # New checkpoint namespace prevents mixing old results or different HTF settings.
-            checkpoint_root = Path.cwd() / "parallel_checkpoints" / uuid.uuid4().hex
-            checkpoint_root.mkdir(parents=True, exist_ok=True)
-            run_id = checkpoint_root.name
-            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(selected_ids),"Status":"Running"}
-            st.caption(f"Checkpoint folder: {checkpoint_root}")
-            with tempfile.TemporaryDirectory() as tmp:
-                data_path = str(Path(tmp) / "candles.pkl")
-                run_data.to_pickle(data_path)
-                ctx = mp.get_context("spawn")
-                with ctx.Manager() as manager:
-                    events = manager.Queue()
-                    with cf.ProcessPoolExecutor(max_workers=min(workers, len(selected_ids)),
-                            mp_context=ctx, initializer=init_worker,
-                            initargs=(root_str, data_path, events)) as pool:
-                        pending = {pool.submit(execute_strategy, sid, start_ts, end_ts,
-                            entry_tf, htf, int(batch_size), str(checkpoint_root)): sid for sid in selected_ids}
-                        done_count = 0
-                        while pending:
-                            try:
-                                for _ in range(500):
-                                    sid, update = events.get_nowait()
-                                    states[sid].update(update)
-                            except queue.Empty:
-                                pass
-                            done, _ = cf.wait(pending, timeout=0.5, return_when=cf.FIRST_COMPLETED)
-                            for future in done:
-                                sid = pending.pop(future)
-                                try:
-                                    summary, rows = future.result()
-                                    all_trades.extend(dict(row, Configuration=sid) for row in rows)
-                                except Exception as exc:
-                                    summary = {"Strategy": sid, "State": "Failed", "Error": str(exc)}
-                                results.append(summary)
-                                states[sid].update(summary)
-                                done_count += 1
-                            if done:
-                                save_report(run_id,meta,results,all_trades)
-                            overall_progress.progress(done_count / len(selected_ids), text=f"Finished {done_count}/{len(selected_ids)} configurations")
-                            live_table.dataframe(pd.DataFrame(states.values()), use_container_width=True, hide_index=True)
-                        failed = sum(x.get("State") == "Failed" for x in results)
-                        if failed:
-                            status.warning(f"Finished with {failed} failed configurations. See report.")
-                        else:
-                            status.success("Execution finished.")
-            meta["Status"] = "Finished"
-            save_report(run_id,meta,results,all_trades)
-            report = pd.DataFrame(results)
-            st.info("Saved execution is available in the Results dashboard from the sidebar.")
-            st.subheader("Strategy results")
-            st.dataframe(report, use_container_width=True, hide_index=True)
-            st.download_button("Download results CSV", report.to_csv(index=False),
-                               file_name="strategy_backtest_summary.csv", mime="text/csv")
-            st.subheader("Trade history")
-            if all_trades:
-                trades_df = pd.DataFrame(all_trades)
-                st.dataframe(trades_df, use_container_width=True, hide_index=True)
-                st.download_button("Download trade history CSV", trades_df.to_csv(index=False),
-                                   file_name="strategy_trade_history.csv", mime="text/csv")
-            else:
-                st.info("No trades were generated in this date range. The scan may have found no valid setups.")
-
+            checkpoint_root = Path.home() / ".btc_backtesting" / "jobs" / uuid.uuid4().hex
+            checkpoint_root.mkdir(parents=True)
+            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(selected_ids),"Status":"Queued"}
+            run_data.to_pickle(checkpoint_root/"candles.pkl")
+            cfg=dict(meta=meta,ids=list(selected_ids),root=root_str,start=start_ts,end=end_ts,htf=list(htf),batch=int(batch_size),workers=min(int(workers),len(selected_ids)))
+            (checkpoint_root/"job.json").write_text(json.dumps(cfg))
+            flags = {"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name=="nt" else {"start_new_session":True}
+            with (checkpoint_root/"worker.log").open("ab") as log:
+                proc=subprocess.Popen([sys.executable,str(repo_root/"background_job.py"),str(checkpoint_root)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,**flags)
+            (checkpoint_root/"pid").write_text(str(proc.pid))
+            st.success(f"Background job submitted: {checkpoint_root.name}. Open Job monitor to follow progress.")
         except Exception as exc:
             st.exception(exc)
 

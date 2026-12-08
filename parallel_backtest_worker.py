@@ -10,7 +10,7 @@ def init_worker(root, data_path, events):
     sys.path.insert(0, root)
     import pandas as pd
     from backtesting_lab.context import build_context
-    from backtesting_lab.runner import run_batch
+    from local_direction_runner import run_batch
     from smc_strategy_registry import STRATEGIES
     DATA = pd.read_pickle(data_path)
     CONTEXT = build_context(DATA)
@@ -19,6 +19,8 @@ def init_worker(root, data_path, events):
 
 
 def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_root, direction="Both"):
+    if '|' in sid:
+        direction = sid.split('|',1)[1]
     parts = sid.split('|',1)[0].split(':')
     model = STRATEGIES[parts[0]][0]
     db = Path(checkpoint_root) / (hashlib.sha256(sid.encode()).hexdigest() + '.sqlite3')

@@ -111,9 +111,10 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                 if progress: progress(resolved,limit)
                 if scan_progress: scan_progress(t,resolved,limit)
                 break
-            if state["active"] is None and i>=99:
+            if state["active"] is None and not closed_trade and i>=99:
                 window=d.iloc[max(0,i-499):i+1].reset_index(drop=True)
-                closed=closed_context(context,t+step)
+                needs_context = model not in PA_MODELS or bool(confirmation_frames) or bool(variant) or liquidity
+                closed=closed_context(context,t+step) if needs_context else {}
                 higher=[k for k in FRAMES if FRAMES[k]>step]
                 htf=closed.get(higher[0]) if higher else None
                 peer_closed=None if peer is None else peer.iloc[:peer.timestamp.searchsorted(t+step-step,side='right')].tail(500)

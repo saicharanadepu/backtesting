@@ -548,14 +548,18 @@ def main():
             for task in task_ids:
                 sid=task.split("|")[0]; parts=sid.split(":")
                 scenario=" / ".join(PA_MODELS[parts[0]]) if parts[0] in PA_MODELS else " / ".join(parts)
-                with st.expander(f"{sid} | {entry_tf} | {scenario}",expanded=False):
-                    parents[task]=(st.empty(),st.empty(),scenario)
+                with st.container(border=True):
+                    summary=st.empty()
+                    with st.expander("Trade details",expanded=False):
+                        child=st.empty()
+                    parents[task]=(summary,child,scenario)
             def render(task):
                 summary,child,scenario=parents[task]
                 row=results.get(task,{})
                 n=row.get("Resolved",0); w=row.get("Wins",0); l=row.get("Losses",0)
                 state="Saved / "+row["State"] if task in reused else row.get("State","Pending")
-                summary.write(f"{state} | Executions {n}/500 | Pass {w} | Fail {l} | Win rate {100*w/n:.2f}%" if n else f"{state} | Executions 0/500 | Pass 0 | Fail 0 | Win rate —")
+                rate=f"{100*w/n:.2f}%" if n else "—"
+                summary.markdown(f"**{task.split(chr(124))[0]} | {entry_tf} | {scenario}** — {state} | Executions **{n}/500** | Pass **{w}** | Fail **{l}** | Win rate **{rate}**")
                 rows=trades.get(task,[])
                 if rows:
                     frame=pd.DataFrame(rows)

@@ -154,5 +154,14 @@ def dashboard():
         if not valid.empty:
             dates=st.date_input("Trade signal date range (UTC)",(valid.min().date(),valid.max().date()))
             if len(dates)==2: trades=trades[trades.SignalUTC.dt.date.between(*dates)]
-    st.dataframe(trades,hide_index=True,width="stretch")
-    st.download_button("Download filtered trades",trades.to_csv(index=False),"filtered_trades.csv","text/csv")
+    audit=trades.copy()
+    audit["Direction"]=audit.get("side",pd.Series(index=audit.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
+    for source,label in [("reference_entry","Reference Entry"),("stop","Stop Loss"),("tp2_price","Take Profit (TP2)")]:
+        audit[label]=pd.to_numeric(audit.get(source,pd.Series(index=audit.index,dtype=float)),errors="coerce")
+    audit["Entry Reason"]=audit.get("entry_reason",pd.Series(index=audit.index,dtype=str)).fillna("Not recorded")
+    first=["Configuration","Direction","SignalUTC","Reference Entry","Stop Loss","Take Profit (TP2)","Entry Reason","status","net_r"]
+    ordered=[c for c in first if c in audit]+[c for c in audit if c not in first]
+    audit=audit[ordered]
+    st.caption("Reference Entry is the signal price, not necessarily the actual fill. Missing historical values remain blank.")
+    st.dataframe(audit,hide_index=True,width="stretch",column_config={c:st.column_config.NumberColumn(c,format="%.2f") for c in ["Reference Entry","Stop Loss","Take Profit (TP2)"]})
+    st.download_button("Download filtered trades",audit.to_csv(index=False),"filtered_trades.csv","text/csv")

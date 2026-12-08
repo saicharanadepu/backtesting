@@ -173,17 +173,55 @@ def normalize_candles(path: Path) -> pd.DataFrame:
         raise ValueError(f"{path.name}: invalid OHLCV rows found ({int((~valid).sum())})")
     return d
 
+def running_report():
+    st.subheader("Running trade report")
+    root=Path.home()/".btc_backtesting"
+    folders=sorted((root/"backend_runs").glob("*/run.json"),key=lambda p:p.stat().st_mtime,reverse=True)
+    if not folders:
+        st.info("Start a backtest to see its live trades.")
+        return
+    ids=[p.parent.name for p in folders]
+    run=st.selectbox("Execution",ids,key="live_run_selector",format_func=lambda k:k[:12])
+    @st.fragment(run_every="3s")
+    def refresh():
+        path=root/"reports"/(run+".json")
+        if not path.exists():
+            st.info("Waiting for backend report.")
+            return
+        try:
+            obj=json.loads(path.read_text(encoding="utf-8"))
+        except (OSError,ValueError):
+            st.info("Waiting for next report snapshot.")
+            return
+        st.caption("Execution status: "+str(obj.get("meta",{}).get("Status","Unknown")))
+        trades=pd.DataFrame(obj.get("trades",[]))
+        if trades.empty:
+            st.info("Waiting for first recorded trade.")
+            return
+        trades["Direction"]=trades.get("side",pd.Series(index=trades.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
+        trades["Signal UTC"]=pd.to_datetime(trades.get("signal_close",pd.Series(index=trades.index,dtype=float)),unit="s",utc=True,errors="coerce")
+        for key,label in [("reference_entry","Entry (reference)"),("stop","SL"),("tp2_price","TP"),("entry_reason","Why trade"),("status","Outcome"),("net_r","Net R")]:
+            trades[label]=trades.get(key,pd.Series(index=trades.index,dtype=object))
+        cols=["Configuration","Direction","Signal UTC","Entry (reference)","SL","TP","Why trade","Outcome","Net R"]
+        st.caption(f"{len(trades):,} recorded trades · refresh every 3 seconds · latest recorded rows first")
+        st.dataframe(trades.iloc[::-1][[c for c in cols if c in trades]].head(1000),hide_index=True,width="stretch",height=520)
+        st.download_button("Download all recorded trades",trades.to_csv(index=False),"running_trades.csv","text/csv",key="live_trade_csv")
+    refresh()
+
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("LOCAL BACKEND v5 | CPU parallelism | Persistent reports")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Run backtest", "Running report", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
     if page == "BTC Notes":
         from btc_notes_ui import render
         render(normalize_candles)
+        return
+    if page == "Running report":
+        running_report()
         return
     if page == "Results dashboard":
         dashboard()
@@ -478,7 +516,7 @@ def main():
             flags=getattr(subprocess,"CREATE_NEW_CONSOLE",0)
             with (folder/"backend.log").open("a",encoding="utf-8") as log:
                 subprocess.Popen([sys.executable,str(backend),str(folder)],cwd=str(backend.parent),stdout=log,stderr=log,creationflags=flags)
-            st.success("Local parallel backend launched. Open Results dashboard to view saved reports; refresh to see updates.")
+            st.success("Local parallel backend launched. Open Running report to watch individual trades automatically.")
             st.code(str(folder))
             st.code(f'"{sys.executable}" "{backend}" "{folder}"')
 

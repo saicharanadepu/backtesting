@@ -18,7 +18,7 @@ def init_worker(root, data_path, events):
     RUN = run_batch
 
 
-def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_root):
+def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_root, direction="Both"):
     parts = sid.split(':')
     model = STRATEGIES[parts[0]][0]
     db = Path(checkpoint_root) / (hashlib.sha256(sid.encode()).hexdigest() + '.sqlite3')
@@ -32,7 +32,7 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
             EVENTS.put((sid, {'Progress callbacks': callbacks, 'Current batch resolved': resolved}))
     kwargs = dict(start=start, end=end, limit=batch_size, variant=parts[1] if len(parts)>1 else None,
                   liquidity=len(parts)>2 and parts[2]=='LIQ', db=db, prepared_context=CONTEXT,
-                  timeframe=timeframe, confirmation_frames=htf, progress=progress)
+                  timeframe=timeframe, confirmation_frames=htf, progress=progress, direction=direction)
     inspect.signature(RUN).bind(DATA, model, **kwargs)
     while True:
         if (Path(checkpoint_root)/"stop").exists():
@@ -47,6 +47,14 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
                    'Net R':round(sum(float(x.get('net_r') or 0) for x in rows),3),
                    'Active':bool(result.get('active')), 'History exhausted':bool(result.get('exhausted')),
                    '500 target reached':n>=500, 'State':'Running'}
+        summary["Direction mode"]=direction
+        for label,side in (("BUY","Long"),("SELL","Short")):
+            subset=[x for x in rows if x.get("side")==side]
+            w=sum(x.get("status")=="TP2" for x in subset)
+            l=sum(x.get("status")=="SL" for x in subset)
+            summary.update({label+" Resolved":w+l,label+" Wins":w,label+" Losses":l,
+                            label+" Win rate %":round(100*w/(w+l),2) if w+l else None,
+                            label+" Net R":round(sum(float(x.get("net_r") or 0) for x in subset),3)})
         EVENTS.put((sid, summary.copy()))
         if n>=500 or result.get('target_reached') or result.get('exhausted'):
             summary['State']='Completed' if n>=500 else 'Ended below target'

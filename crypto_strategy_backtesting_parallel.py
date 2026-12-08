@@ -354,7 +354,7 @@ def main():
     try:
         importlib.invalidate_caches()
         from smc_strategy_registry import STRATEGIES, configuration_ids
-        from backtesting_lab.runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id
+        from local_direction_runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id
         from backtesting_lab.context import build_context
         if "progress" not in inspect.signature(run_batch).parameters:
             st.error(

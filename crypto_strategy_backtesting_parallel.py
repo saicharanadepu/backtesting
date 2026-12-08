@@ -176,7 +176,7 @@ def normalize_candles(path: Path) -> pd.DataFrame:
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
-    st.caption("DIRECT LOCAL v3 | No Job Monitor | One trade per checkpoint")
+    st.caption("LOCAL BACKEND v4 | One worker | Persistent reports")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
     page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
@@ -384,7 +384,7 @@ def main():
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     direction = "Independent"
     task_ids = [f"{sid}|{side}" for sid in selected_ids for side in ("BUY","SELL")]
-    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. Single process; no background job monitor.")
+    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. One backend worker; no Job Monitor.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -467,37 +467,20 @@ def main():
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
             htf = tuple(confirmation_frames) if htf_enabled else ()
-            context = build_context(run_data)
-            checkpoint_root = Path.home() / ".btc_backtesting" / "direct"
-            checkpoint_root.mkdir(parents=True, exist_ok=True)
-            results=[]
-            status=st.empty()
-            table=st.empty()
-            bar=st.progress(0)
-            for idx,task in enumerate(task_ids):
-                sid,side=task.split("|")
-                parts=sid.split(":")
-                model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
-                db=checkpoint_root/(hashlib.sha256(repr(("direct-v3",task,start_ts,end_ts,entry_tf,htf,keys)).encode()).hexdigest()+".sqlite3")
-                status.write(f"Testing {task} ({idx+1}/{len(task_ids)})")
-                try:
-                    while True:
-                        result=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
-                        rows=result["cumulative"]
-                        wins=sum(x["status"]=="TP2" for x in rows)
-                        losses=sum(x["status"]=="SL" for x in rows)
-                        n=wins+losses
-                        summary={"Strategy":sid,"Side":side,"Trades":n,"Wins":wins,"Losses":losses,"Win rate %":round(100*wins/n,2) if n else None,"Net R":round(sum(float(x.get("net_r") or 0) for x in rows),3)}
-                        status.write(f"Testing {task} ({idx+1}/{len(task_ids)}) — {n} resolved trades")
-                        table.dataframe(pd.DataFrame(results + [dict(summary, State="Running")]),width="stretch")
-                        if result["target_reached"] or result["exhausted"] or not result["resolved"]: break
-                    results.append(dict(summary, State="Completed" if result["target_reached"] else "Timeline ended"))
-                except Exception as exc:
-                    results.append({"Strategy":sid,"Side":side,"Error":str(exc)})
-                table.dataframe(pd.DataFrame(results),width="stretch")
-                bar.progress((idx+1)/len(task_ids))
-            status.success("Backtesting finished")
-            st.download_button("Download BUY/SELL results",pd.DataFrame(results).to_csv(index=False),"btc_direction_results.csv","text/csv")
+            import subprocess
+            folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
+            folder.mkdir(parents=True)
+            run_data.to_pickle(folder/"candles.pkl")
+            cfg=dict(root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids)})
+            (folder/"run.json").write_text(json.dumps(cfg),encoding="utf-8")
+            backend=Path(__file__).resolve().with_name("local_backend.py")
+            flags=getattr(subprocess,"CREATE_NEW_CONSOLE",0)
+            with (folder/"backend.log").open("a",encoding="utf-8") as log:
+                subprocess.Popen([sys.executable,str(backend),str(folder)],cwd=str(backend.parent),stdout=log,stderr=log,creationflags=flags)
+            st.success("Single backend process launched. Open Results dashboard to view saved reports; refresh to see updates.")
+            st.code(str(folder))
+            st.code(f'"{sys.executable}" "{backend}" "{folder}"')
+
         except Exception as exc:
             st.exception(exc)
 

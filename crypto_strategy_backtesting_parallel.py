@@ -27,7 +27,6 @@ import sys
 from pathlib import Path
 from datetime import date, timedelta
 
-from parallel_backtest_worker import init_worker, execute_strategy
 from local_candle_cache import load_cached
 from results_dashboard import dashboard, save_report
 
@@ -461,24 +460,6 @@ def main():
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
             htf = tuple(confirmation_frames) if htf_enabled else ()
-            checkpoint_root = Path.home() / ".btc_backtesting" / "jobs" / uuid.uuid4().hex
-            checkpoint_root.mkdir(parents=True)
-            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(task_ids),"Status":"Queued","Direction":direction}
-            run_data.to_pickle(checkpoint_root/"candles.pkl")
-            cfg=dict(meta=meta,direction=direction,ids=task_ids,root=root_str,start=start_ts,end=end_ts,htf=list(htf),batch=int(batch_size),workers=min(int(workers),len(task_ids)))
-            (checkpoint_root/"job.json").write_text(json.dumps(cfg))
-            from background_job import run_job
-            with st.spinner("Running selected configurations across the selected dates…"):
-                run_job(str(checkpoint_root))
-            report=json.loads((checkpoint_root/"status.json").read_text())
-            st.dataframe(pd.DataFrame(report["states"]),width="stretch")
-            st.write("Run status: "+report["meta"]["Status"])
-
-        except Exception as exc:
-            st.exception(exc)
-
-if __name__ == "__main__":
-    main()            htf = tuple(confirmation_frames) if htf_enabled else ()
             context = build_context(run_data)
             checkpoint_root = Path.home() / ".btc_backtesting" / "direct"
             checkpoint_root.mkdir(parents=True, exist_ok=True)
@@ -494,7 +475,7 @@ if __name__ == "__main__":
                 status.write(f"Testing {task} ({idx+1}/{len(task_ids)})")
                 try:
                     while True:
-                        result=run_batch(run_data,model,start=start_ts,end=end_ts,limit=50,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
+                        result=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
                         rows=result["cumulative"]
                         wins=sum(x["status"]=="TP2" for x in rows)
                         losses=sum(x["status"]=="SL" for x in rows)

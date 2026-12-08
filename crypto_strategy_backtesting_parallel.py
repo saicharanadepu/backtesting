@@ -155,7 +155,7 @@ def normalize_candles(path: Path) -> pd.DataFrame:
             f"examples: {examples}"
         )
 
-    d["timestamp"] = parsed_ts.astype("int64") // 10**9
+    d["timestamp"] = parsed_ts.dt.as_unit("s").astype("int64")
     for c in required[1:]:
         d[c] = pd.to_numeric(d[c], errors="coerce")
     d = d[required].dropna().sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
@@ -295,8 +295,12 @@ def main():
                                      format_func=lambda x: x.name)
         selected_files = [selected_file]
         st.info("These filenames do not contain YYYY-MM-DD dates; using the selected file only.")
-        start_date = None
-        end_date = None
+        custom_dates = st.checkbox("Choose backtest dates", value=False)
+        start_date = st.date_input("Start date (UTC)", value=date(2024,1,1)) if custom_dates else None
+        end_date = st.date_input("End date (UTC, inclusive)", value=date.today()-timedelta(days=1)) if custom_dates else None
+        if custom_dates and start_date > end_date:
+            st.error("Start date must be on or before end date.")
+            return
 
     # Do not read thousands of ZIP archives during page rendering.
     # Infer source interval from Binance filenames; load and validate the actual
@@ -437,8 +441,8 @@ def main():
 
             step = FRAMES[entry_tf]
             if start_date is None or end_date is None or pd.isna(start_date) or pd.isna(end_date):
-                start_date = pd.to_datetime(int(data.timestamp.iloc[0]), unit="s", utc=True).date()
-                end_date = pd.to_datetime(int(data.timestamp.iloc[-1]), unit="s", utc=True).date()
+                start_date = pd.to_datetime(int(data.timestamp.iloc[0]), unit="s", utc=True).date() + timedelta(days=180)
+                end_date = pd.to_datetime(int(data.timestamp.iloc[-1])+60, unit="s", utc=True).date() - timedelta(days=1)
             start_ts = int(pd.Timestamp(start_date).tz_localize("UTC").timestamp())
             end_ts = int((pd.Timestamp(end_date).tz_localize("UTC") + pd.Timedelta(days=1)).timestamp())
             # Keep the selected period plus the available warmup history.

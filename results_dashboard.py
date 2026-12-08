@@ -19,7 +19,7 @@ def save_report(run_id, meta, results, trades):
 
 def direction_comparison(results, trades):
     st.subheader("BUY vs SELL performance comparison")
-    st.caption("Independent runs are preferred. Combined runs can suppress opposite-side opportunities. R metrics include expired trades with recorded net R; drawdown is realized cumulative R, not account equity.")
+    st.caption("Independent runs are preferred. Combined runs can suppress opposite-side opportunities. Direction comparison uses resolved trades only; drawdown is realized cumulative R, not account equity.")
     minimum=st.number_input("Minimum SL/TP2 outcomes per side for comparison",min_value=1,max_value=500,value=100)
     if not {"Configuration","side","status","net_r"}.issubset(trades.columns):
         st.info("No direction-level trade data available.")
@@ -96,6 +96,7 @@ def dashboard():
         return
     view=st.radio("Performance direction",["Combined","BUY","SELL","Compare BUY vs SELL"],horizontal=True)
     raw_trades=pd.DataFrame(obj["trades"])
+    if "status" in raw_trades: raw_trades=raw_trades[raw_trades.status.isin(["SL","TP2"])].copy()
     if view=="Compare BUY vs SELL":
         direction_comparison(df,raw_trades)
         return
@@ -139,13 +140,13 @@ def dashboard():
     a,b,c,d=st.columns(4)
     a.metric("Net R",f"{net:,.2f}")
     b.metric("Profitable configurations",int((df["Net R"]>0).sum()))
-    c.metric("Expired trades",expired)
+    c.metric("Resolved outcomes",int(n))
     d.metric("500 trades reached",int((df.Resolved>=500).sum()))
     left,right=st.columns(2)
     with left:
         st.subheader("Trade outcomes")
-        pie=pd.DataFrame({"Outcome":["Pass","Fail","Expired"],"Count":[int(wins),int(df.Losses.sum()),expired]})
-        st.altair_chart(alt.Chart(pie).mark_arc(innerRadius=55).encode(theta="Count:Q",color=alt.Color("Outcome:N",scale=alt.Scale(domain=["Pass","Fail","Expired"],range=["#16a34a","#dc2626","#94a3b8"])),tooltip=["Outcome","Count"]),use_container_width=True)
+        pie=pd.DataFrame({"Outcome":["Pass","Fail"],"Count":[int(wins),int(df.Losses.sum())]})
+        st.altair_chart(alt.Chart(pie).mark_arc(innerRadius=55).encode(theta="Count:Q",color=alt.Color("Outcome:N",scale=alt.Scale(domain=["Pass","Fail"],range=["#16a34a","#dc2626"])),tooltip=["Outcome","Count"]),use_container_width=True)
     with right:
         st.subheader("Execution status")
         counts=df.State.value_counts().rename_axis("Status").reset_index(name="Count")
@@ -162,13 +163,14 @@ def dashboard():
     if {"side","status"}.issubset(raw.columns):
         st.subheader("BUY / SELL outcomes")
         sides=raw[raw.status.isin(["SL","TP2","EXPIRED"])].groupby(["side","status"]).size().reset_index(name="Trades")
-        st.altair_chart(alt.Chart(sides).mark_bar().encode(x="side:N",y="Trades:Q",color=alt.Color("status:N",scale=alt.Scale(domain=["TP2","SL","EXPIRED"],range=["#16a34a","#dc2626","#94a3b8"])),tooltip=["side","status","Trades"]),use_container_width=True)
+        st.altair_chart(alt.Chart(sides).mark_bar().encode(x="side:N",y="Trades:Q",color=alt.Color("status:N",scale=alt.Scale(domain=["TP2","SL"],range=["#16a34a","#dc2626"])),tooltip=["side","status","Trades"]),use_container_width=True)
     st.subheader("Strategy rankings")
     st.dataframe(df,hide_index=True,width="stretch")
     chart=df.dropna(subset=[sort]).head(20)
     if not chart.empty: st.bar_chart(chart.set_index("Strategy")[sort])
     st.download_button("Download filtered strategy results",df.to_csv(index=False),"filtered_strategies.csv","text/csv")
-    trades=pd.DataFrame(obj["trades"])
+    trades=raw_trades.copy()
+    if "status" in trades: trades["status"]=trades.status.replace({"TP2":"PASS","SL":"FAIL"})
     st.subheader("Trade history")
     if trades.empty or "Configuration" not in trades:
         st.info("No saved trades.")

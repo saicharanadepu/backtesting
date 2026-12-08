@@ -364,9 +364,14 @@ def main():
         all_ids = sorted(set(configuration_ids()) | set(PA_MODELS))
         st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
         st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
-        if family != "PA" and len(set(configuration_ids())) < 308:
-            st.warning(f"Outdated strategy registry: {len(set(configuration_ids()))}/308 baseline configurations. Update the selected strategy folder and restart Streamlit before running.")
-            st.caption("Running available configurations only; missing configurations are not included.")
+        baseline_ids = set(configuration_ids())
+        expected_btc = {sid for sid in STRATEGIES if sid != "DOW09"}
+        present_btc = {sid.split(":")[0] for sid in baseline_ids}
+        counts_ok = all(sum(x.split(":")[0] == sid for x in baseline_ids) == 11 for sid in expected_btc)
+        if len(baseline_ids) == 297 and present_btc == expected_btc and len(expected_btc) == 27 and counts_ok:
+            st.info("BTC-only registry: 297 configurations. DOW09 (11 configurations requiring ETH history) is excluded.")
+        elif family != "PA" and len(baseline_ids) < 308:
+            st.warning(f"Registry coverage: {len(baseline_ids)}/308 baseline configurations. Missing configurations are not included.")
         ids = [sid for sid in all_ids if family == "All" or sid.startswith(family)]
     except Exception as exc:
         st.error(f"Could not import the selected strategy project: {exc}")

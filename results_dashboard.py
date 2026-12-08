@@ -70,10 +70,11 @@ def dashboard():
     for p in files:
         try:
             obj=json.loads(p.read_text(encoding="utf-8"))
-            runs.append((p.stem,obj))
+            if obj.get("meta",{}).get("Report version") == 7:
+                runs.append((p.stem,obj))
         except (OSError,ValueError): continue
     if not runs:
-        st.warning("No readable reports.")
+        st.warning("No V7 reports yet. Legacy reports are excluded.")
         return
     meta=pd.DataFrame([dict(Run=k,**v["meta"]) for k,v in runs])
     st.caption("Reports include completed worker results, including partial runs. Cloud disk is not permanent.")
@@ -88,7 +89,7 @@ def dashboard():
     lookup=dict(runs)
     run=st.selectbox("Saved execution",meta.Run.tolist(),format_func=lambda k: f'{lookup[k]["meta"]["Start"]} to {lookup[k]["meta"]["End"]} | {lookup[k]["meta"]["Entry"]} / {lookup[k]["meta"]["HTF"]} | {k[:8]}')
     obj=lookup[run]
-    st.write(obj["meta"])
+    st.caption(f'{obj["meta"]["Start"]} to {obj["meta"]["End"]} | {obj["meta"]["Entry"]} | HTF: {obj["meta"]["HTF"]} | {obj["meta"]["Status"]}')
     df=pd.DataFrame(obj["results"])
     if df.empty:
         st.info("No finished configurations yet.")
@@ -130,6 +131,39 @@ def dashboard():
     cols=st.columns(5)
     for col,label,val in zip(cols,["Configurations","Resolved trades","Wins","Losses","Weighted win rate"],[len(df),int(n),int(wins),int(df.Losses.sum()),f"{100*wins/n:.2f}%" if n else "N/A"]): col.metric(label,val)
     st.caption("Weighted win rate = total TP2 outcomes / total SL and TP2 outcomes. Configurations may overlap; results are not portfolio returns.")
+    import altair as alt
+    raw=raw_trades[raw_trades.Configuration.isin(df.Strategy)] if "Configuration" in raw_trades else pd.DataFrame()
+    if view in ("BUY","SELL") and "side" in raw: raw=raw[raw.side==("Long" if view=="BUY" else "Short")]
+    expired=int((raw.get("status",pd.Series(dtype=str))=="EXPIRED").sum())
+    net=float(df["Net R"].sum())
+    a,b,c,d=st.columns(4)
+    a.metric("Net R",f"{net:,.2f}")
+    b.metric("Profitable configurations",int((df["Net R"]>0).sum()))
+    c.metric("Expired trades",expired)
+    d.metric("500 trades reached",int((df.Resolved>=500).sum()))
+    left,right=st.columns(2)
+    with left:
+        st.subheader("Trade outcomes")
+        pie=pd.DataFrame({"Outcome":["Pass","Fail","Expired"],"Count":[int(wins),int(df.Losses.sum()),expired]})
+        st.altair_chart(alt.Chart(pie).mark_arc(innerRadius=55).encode(theta="Count:Q",color=alt.Color("Outcome:N",scale=alt.Scale(domain=["Pass","Fail","Expired"],range=["#16a34a","#dc2626","#94a3b8"])),tooltip=["Outcome","Count"]),use_container_width=True)
+    with right:
+        st.subheader("Execution status")
+        counts=df.State.value_counts().rename_axis("Status").reset_index(name="Count")
+        st.altair_chart(alt.Chart(counts).mark_arc(innerRadius=55).encode(theta="Count:Q",color="Status:N",tooltip=["Status","Count"]),use_container_width=True)
+    left,right=st.columns(2)
+    with left:
+        st.subheader("Top strategies by Net R")
+        top=df.dropna(subset=["Net R"]).nlargest(15,"Net R")
+        st.altair_chart(alt.Chart(top).mark_bar().encode(x="Net R:Q",y=alt.Y("Strategy:N",sort="-x"),color=alt.condition(alt.datum["Net R"]>0,alt.value("#16a34a"),alt.value("#dc2626")),tooltip=["Strategy","Net R","Resolved"]),use_container_width=True)
+    with right:
+        st.subheader("Top win rates")
+        top=df[df.Resolved>0].nlargest(15,"Win rate %")
+        st.altair_chart(alt.Chart(top).mark_bar(color="#2563eb").encode(x=alt.X("Win rate %:Q",scale=alt.Scale(domain=[0,100])),y=alt.Y("Strategy:N",sort="-x"),tooltip=["Strategy","Win rate %","Resolved"]),use_container_width=True)
+    if {"side","status"}.issubset(raw.columns):
+        st.subheader("BUY / SELL outcomes")
+        sides=raw[raw.status.isin(["SL","TP2","EXPIRED"])].groupby(["side","status"]).size().reset_index(name="Trades")
+        st.altair_chart(alt.Chart(sides).mark_bar().encode(x="side:N",y="Trades:Q",color=alt.Color("status:N",scale=alt.Scale(domain=["TP2","SL","EXPIRED"],range=["#16a34a","#dc2626","#94a3b8"])),tooltip=["side","status","Trades"]),use_container_width=True)
+    st.subheader("Strategy rankings")
     st.dataframe(df,hide_index=True,width="stretch")
     chart=df.dropna(subset=[sort]).head(20)
     if not chart.empty: st.bar_chart(chart.set_index("Strategy")[sort])

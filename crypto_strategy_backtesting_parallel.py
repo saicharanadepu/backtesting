@@ -321,7 +321,7 @@ def main():
 
     c = st.columns(3)[2]
     entry_tf = c.selectbox("Entry timeframe", ["1M","5M","15M","30M","1H","4H","1D"], index=1 if common_step <= 300 else 0)
-    family = st.selectbox("Strategy family", ["All", "SMC", "DOW"])
+    family = st.selectbox("Strategy family", ["All", "SMC", "DOW", "PA"])
     run_mode = st.selectbox("Run mode", ["All selected configurations", "One configuration first"])
     batch_size = st.selectbox("Checkpoint batch size", [10, 25, 50], index=2)
 
@@ -363,11 +363,12 @@ def main():
                 "before using live scan progress."
             )
             return
-        all_ids = sorted(set(configuration_ids()))
+        from local_price_action import MODELS as PA_MODELS
+        all_ids = sorted(set(configuration_ids()) | set(PA_MODELS))
         st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
         st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
-        if len(all_ids) < 308:
-            st.error(f"Outdated strategy registry: {len(all_ids)}/308 baseline configurations. Update the selected strategy folder and restart Streamlit before running.")
+        if len(set(configuration_ids())) < 308:
+            st.error(f"Outdated strategy registry: {len(set(configuration_ids()))}/308 baseline configurations. Update the selected strategy folder and restart Streamlit before running.")
             return
         ids = [sid for sid in all_ids if family == "All" or sid.startswith(family)]
     except Exception as exc:

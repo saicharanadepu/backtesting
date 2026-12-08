@@ -370,6 +370,7 @@ def main():
         selected_ids = selected_ids[:1]
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     cloud = str(repo_root).startswith("/mount/src/")
+    direction = st.radio("Trade direction", ["Both","BUY","SELL"], horizontal=True, format_func=lambda x: {"Both":"BUY + SELL","BUY":"BUY only (Long)","SELL":"SELL only (Short)"}[x])
     workers = st.selectbox("Parallel CPU workers", [1, 2] if cloud else [1, 2, 4, 6, 8, 12], index=0 if cloud else 1)
     if cloud: st.caption("Cloud worker count limited to reduce memory pressure.")
     st.caption("Each worker has its own context and database. Start with 2 workers if RAM is limited.")
@@ -458,9 +459,9 @@ def main():
             htf = tuple(confirmation_frames) if htf_enabled else ()
             checkpoint_root = Path.home() / ".btc_backtesting" / "jobs" / uuid.uuid4().hex
             checkpoint_root.mkdir(parents=True)
-            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(selected_ids),"Status":"Queued"}
+            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(selected_ids),"Status":"Queued","Direction":direction}
             run_data.to_pickle(checkpoint_root/"candles.pkl")
-            cfg=dict(meta=meta,ids=list(selected_ids),root=root_str,start=start_ts,end=end_ts,htf=list(htf),batch=int(batch_size),workers=min(int(workers),len(selected_ids)))
+            cfg=dict(meta=meta,direction=direction,ids=list(selected_ids),root=root_str,start=start_ts,end=end_ts,htf=list(htf),batch=int(batch_size),workers=min(int(workers),len(selected_ids)))
             (checkpoint_root/"job.json").write_text(json.dumps(cfg))
             flags = {"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name=="nt" else {"start_new_session":True}
             with (checkpoint_root/"worker.log").open("ab") as log:

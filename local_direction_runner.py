@@ -3,6 +3,21 @@ import json
 import sqlite3
 from pathlib import Path
 from smc_monitor import advance, MODELS, detect, strategy_id as base_strategy_id
+import inspect
+_DETECT_PARAMS = inspect.signature(detect).parameters
+
+def compatible_detect(window, side, model, htf, peer):
+    args = (window, side, model, htf)
+    if "peer" in _DETECT_PARAMS:
+        return detect(*args, peer=peer)
+    if "peer_closed" in _DETECT_PARAMS:
+        return detect(*args, peer_closed=peer)
+    if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in _DETECT_PARAMS.values()) or sum(p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD) for p in _DETECT_PARAMS.values()) >= 5:
+        return detect(*args, peer)
+    if peer is not None:
+        raise ValueError("Selected strategy engine does not support peer data; update the local strategy engine.")
+    return detect(*args)
+
 from local_price_action import MODELS as PA_MODELS, detect_price_action
 
 def strategy_id(model):
@@ -124,7 +139,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                     if signal_cache is not None and cache_key in signal_cache:
                         out=signal_cache[cache_key]
                     else:
-                        out=detect_price_action(window,side,model) if model in PA_MODELS else detect(window,side,model,htf,peer_closed)
+                        out=detect_price_action(window,side,model) if model in PA_MODELS else compatible_detect(window,side,model,htf,peer_closed)
                         if signal_cache is not None:
                             signal_cache[cache_key]=out
                     if "Reference entry" not in out: continue

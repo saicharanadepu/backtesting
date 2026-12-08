@@ -179,7 +179,8 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.sidebar.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard"])
+    page = st.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    st.divider()
     if page == "Job monitor":
         from job_monitor import monitor
         monitor()

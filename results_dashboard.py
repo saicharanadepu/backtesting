@@ -72,7 +72,7 @@ def dashboard():
     cols=st.columns(5)
     for col,label,val in zip(cols,["Configurations","Resolved trades","Wins","Losses","Weighted win rate"],[len(df),int(n),int(wins),int(df.Losses.sum()),f"{100*wins/n:.2f}%" if n else "N/A"]): col.metric(label,val)
     st.caption("Weighted win rate = total TP2 outcomes / total SL and TP2 outcomes. Configurations may overlap; results are not portfolio returns.")
-    st.dataframe(df,hide_index=True,use_container_width=True)
+    st.dataframe(df,hide_index=True,width="stretch")
     chart=df.dropna(subset=[sort]).head(20)
     if not chart.empty: st.bar_chart(chart.set_index("Strategy")[sort])
     st.download_button("Download filtered strategy results",df.to_csv(index=False),"filtered_strategies.csv","text/csv")
@@ -95,5 +95,5 @@ def dashboard():
         if not valid.empty:
             dates=st.date_input("Trade signal date range (UTC)",(valid.min().date(),valid.max().date()))
             if len(dates)==2: trades=trades[trades.SignalUTC.dt.date.between(*dates)]
-    st.dataframe(trades,hide_index=True,use_container_width=True)
+    st.dataframe(trades,hide_index=True,width="stretch")
     st.download_button("Download filtered trades",trades.to_csv(index=False),"filtered_trades.csv","text/csv")

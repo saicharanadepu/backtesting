@@ -28,6 +28,7 @@ from pathlib import Path
 from datetime import date, timedelta
 
 from parallel_backtest_worker import init_worker, execute_strategy
+from local_candle_cache import load_cached
 
 import pandas as pd
 import streamlit as st
@@ -177,13 +178,31 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    st.subheader("1. Select local folders")
+    st.subheader("1. Select local BTC data")
+    repo_root = Path(__file__).resolve().parent
+    settings = Path.home() / ".btc_backtesting" / "settings.json"
+    if "candle_dir" not in st.session_state:
+        try: st.session_state.candle_dir = json.loads(settings.read_text())["data"]
+        except (OSError, ValueError, KeyError): st.session_state.candle_dir = str(repo_root / "data")
+    if "strategy_dir" not in st.session_state:
+        st.session_state.strategy_dir = str(repo_root / "Strategies")
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**Historical candles**")
         if st.button("Browse candle folder", use_container_width=True):
             choose_folder("candle_dir", "Select folder containing downloaded candle CSV / Parquet files")
-        candle_dir = st.text_input("Candle folder path", key="candle_dir",
+        if st.button("Browse BTC file"):
+            try:
+                import tkinter as tk
+                from tkinter import filedialog
+                root = tk.Tk()
+                root.withdraw()
+                root.attributes("-topmost", True)
+                chosen = filedialog.askopenfilename(filetypes=[("Historical candles","*.zip *.csv *.parquet *.pq")])
+                root.destroy()
+                if chosen: st.session_state.candle_dir = chosen
+            except Exception as exc: st.warning(str(exc))
+        candle_dir = st.text_input("Candle file or folder path", key="candle_dir",
                                    placeholder="D:\\Crypto\\Data\\")
     with c2:
         st.markdown("**Strategy Python files**")
@@ -192,7 +211,12 @@ def main():
         strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir",
                                      placeholder="D:\\Crypto\\Strategies\\")
 
-    candle_files = discover_candles(Path(candle_dir)) if candle_dir and Path(candle_dir).is_dir() else []
+    source = Path(candle_dir).expanduser() if candle_dir else None
+    candle_files = ([source] if source.is_file() else discover_candles(source) if source.is_dir() else []) if source else []
+    if candle_files:
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps({"data":str(source.resolve())}))
+    rebuild_cache = st.checkbox("Rebuild local candle cache", value=False)
     selected_strategy_folder = Path(strategy_dir) if strategy_dir else None
     strategy_root = find_strategy_root(selected_strategy_folder) if selected_strategy_folder else None
     required_modules = ["smc_strategy_registry.py", "smc_monitor.py", "btc_reversal.py",
@@ -268,7 +292,7 @@ def main():
         )
     else:
         selected_file = st.selectbox("Candle file", candle_files,
-                                     format_func=lambda x: str(x.relative_to(Path(candle_dir))))
+                                     format_func=lambda x: x.name)
         selected_files = [selected_file]
         st.info("These filenames do not contain YYYY-MM-DD dates; using the selected file only.")
         start_date = None
@@ -359,18 +383,10 @@ def main():
                 f"Loading {len(selected_files):,} selected Binance archives…",
                 expanded=True
             )
-            frames = []
-            for idx, archive_path in enumerate(selected_files, start=1):
-                frames.append(normalize_candles(archive_path))
-                if idx % 100 == 0 or idx == len(selected_files):
-                    load_status.update(
-                        label=f"Loaded {idx:,}/{len(selected_files):,} candle archives",
-                        state="running"
-                    )
-            if not frames:
-                raise ValueError("No candle archives were selected for this date range.")
-            data = pd.concat(frames, ignore_index=True)
-            data = data.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
+            data = load_cached(selected_files, normalize_candles,
+                Path.home() / ".btc_backtesting" / "candles",
+                progress=lambda n,total: load_status.update(label=f"Prepared {n:,}/{total:,} archives (cache reused when unchanged)",state="running"),
+                rebuild=rebuild_cache)
             diffs = data.timestamp.diff().dropna()
             if len(diffs):
                 delta_values = diffs.astype("int64")

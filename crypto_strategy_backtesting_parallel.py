@@ -256,55 +256,35 @@ def main():
             except ValueError:
                 pass
 
-    if dated_files:
-        available_dates = sorted(dated_files)
-        # The complete registry includes variants that require 20 closed weekly
-        # candles, while runner.py also requires 99 entry-timeframe candles.
-        # Reserve 180 days before the test start so the full strategy set has
-        # genuine historical warmup, not synthetic/pre-start data.
-        warmup_days = 180
-        earliest_valid_start = available_dates[0] + timedelta(days=warmup_days)
-        if earliest_valid_start > available_dates[-1]:
-            st.error(
-                f"Not enough history for the complete strategy registry. "
-                f"At least {warmup_days} days of candles before the test start are required."
-            )
-            return
-        d1, d2 = st.columns(2)
-        start_date = d1.date_input(
-            "Start date (UTC)", value=earliest_valid_start,
-            min_value=earliest_valid_start, max_value=available_dates[-1],
-            help=f"The full strategy set requires up to {warmup_days} days of prior candle warmup."
-        )
-        end_date = d2.date_input(
-            "End date (UTC, inclusive)", value=available_dates[-1],
-            min_value=earliest_valid_start, max_value=available_dates[-1]
-        )
-        st.caption(
-            f"Full-registry warmup: {warmup_days} days. Earliest valid test start: "
-            f"{earliest_valid_start}. The selected warmup archives are loaded before this date."
-        )
-        if start_date > end_date:
-            st.error("Start date must be on or before end date.")
-            return
-        warmup_start = start_date - timedelta(days=warmup_days)
-        selected_files = [f for day, group in dated_files.items()
-                          if warmup_start <= day <= end_date for f in group]
-        st.caption(
-            f"Automatically selected {len(selected_files):,} daily archive(s), "
-            f"including warmup from {max(available_dates[0], warmup_start)} through {end_date}."
-        )
-    else:
-        selected_file = st.selectbox("Candle file", candle_files,
-                                     format_func=lambda x: x.name)
-        selected_files = [selected_file]
-        st.info("These filenames do not contain YYYY-MM-DD dates; using the selected file only.")
-        custom_dates = st.checkbox("Choose backtest dates", value=False)
-        start_date = st.date_input("Start date (UTC)", value=date(2024,1,1)) if custom_dates else None
-        end_date = st.date_input("End date (UTC, inclusive)", value=date.today()-timedelta(days=1)) if custom_dates else None
-        if custom_dates and start_date > end_date:
-            st.error("Start date must be on or before end date.")
-            return
+    # Inspect actual candle coverage, including bundled and mixed archives.
+    selected_files = candle_files
+    @st.cache_data(show_spinner="Inspecting BTC historical coverage…", max_entries=4)
+    def inspect_coverage(file_keys):
+        frame = load_cached([Path(k[0]) for k in file_keys], normalize_candles,
+                            Path.home() / ".btc_backtesting" / "candles")
+        if frame.empty: raise ValueError("No valid BTC candles")
+        return int(frame.timestamp.iloc[0]), int(frame.timestamp.iloc[-1]), int((frame.timestamp.diff()>60).sum())
+    try:
+        keys = tuple((str(p),p.stat().st_size,p.stat().st_mtime_ns) for p in selected_files)
+        first,last,gaps = inspect_coverage(keys)
+    except Exception as exc:
+        st.error(f"Unable to inspect candle coverage: {exc}")
+        return
+    first_day = pd.to_datetime(first,unit="s",utc=True).ceil("D").date()
+    last_day = (pd.to_datetime(last+60,unit="s",utc=True).floor("D")-pd.Timedelta(days=1)).date()
+    earliest = first_day + timedelta(days=180)
+    if earliest > last_day:
+        st.error("Insufficient history for 180-day full-registry warmup.")
+        return
+    st.caption(f"Available complete-day bounds: {first_day} to {last_day}. Detected gaps: {gaps}.")
+    d1,d2 = st.columns(2)
+    widget_key = hashlib.sha256(repr(keys).encode()).hexdigest()[:16]
+    start_date = d1.date_input("Start date (UTC)", value=earliest,min_value=earliest,max_value=last_day,key="start_"+widget_key)
+    end_date = d2.date_input("End date (UTC, inclusive)",value=last_day,min_value=earliest,max_value=last_day,key="end_"+widget_key)
+    st.caption("180 days of preceding warmup are included automatically. Gaps outside the selected window do not block execution.")
+    if start_date > end_date:
+        st.error("Start date must be on or before end date.")
+        return
 
     # Do not read thousands of ZIP archives during page rendering.
     # Infer source interval from Binance filenames; load and validate the actual
@@ -322,7 +302,7 @@ def main():
 
     st.info(
         f"Selected {len(selected_files):,} archive(s) for {start_date} through {end_date}. "
-        "Candle files will be loaded and validated only after you click Run Backtest."
+        "The selected test and warmup window will be validated when you click Run Backtest."
     )
 
     c = st.columns(3)[2]
@@ -395,6 +375,11 @@ def main():
                 Path.home() / ".btc_backtesting" / "candles",
                 progress=lambda n,total: load_status.update(label=f"Prepared {n:,}/{total:,} archives (cache reused when unchanged)",state="running"),
                 rebuild=rebuild_cache)
+            window_start = int(pd.Timestamp(start_date, tz="UTC").timestamp()) - 180*86400
+            window_end = int(pd.Timestamp(end_date, tz="UTC").timestamp()) + 86400
+            data = data[(data.timestamp >= window_start) & (data.timestamp < window_end)].reset_index(drop=True)
+            if data.empty or int(data.timestamp.iloc[0]) != window_start or int(data.timestamp.iloc[-1]) != window_end-60:
+                raise ValueError("Selected dates or warmup are outside complete candle coverage.")
             diffs = data.timestamp.diff().dropna()
             if len(diffs):
                 delta_values = diffs.astype("int64")

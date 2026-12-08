@@ -189,31 +189,35 @@ def main():
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**Historical candles**")
-        if st.button("Browse candle folder", use_container_width=True):
-            choose_folder("candle_dir", "Select folder containing downloaded candle CSV / Parquet files")
-        if st.button("Browse BTC file"):
-            try:
-                import tkinter as tk
-                from tkinter import filedialog
-                root = tk.Tk()
-                root.withdraw()
-                root.attributes("-topmost", True)
-                chosen = filedialog.askopenfilename(filetypes=[("Historical candles","*.zip *.csv *.parquet *.pq")])
-                root.destroy()
-                if chosen: st.session_state.candle_dir = chosen
-            except Exception as exc: st.warning(str(exc))
-        candle_dir = st.text_input("Candle file or folder path", key="candle_dir",
-                                   placeholder="D:\\Crypto\\Data\\")
+        mode = st.radio("Data source", ["Upload from computer", "Server/local path"], horizontal=True)
+        uploaded = []
+        if mode == "Upload from computer":
+            st.caption("Select BTC ZIP, CSV or Parquet files. Data is transferred to this Streamlit server, not GitHub. Cloud storage is temporary.")
+            uploaded = st.file_uploader("Upload BTC historical data", type=["zip","csv","parquet","pq"], accept_multiple_files=True)
+            candle_dir = ""
+        else:
+            if sys.platform == "win32" and st.button("Browse candle folder"):
+                choose_folder("candle_dir", "Select candle folder")
+            candle_dir = st.text_input("Candle file or folder path", key="candle_dir")
     with c2:
         st.markdown("**Strategy Python files**")
-        if st.button("Browse strategy folder", use_container_width=True):
-            choose_folder("strategy_dir", "Select folder containing your strategy Python project")
-        strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir",
-                                     placeholder="D:\\Crypto\\Strategies\\")
-
+        strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir")
     source = Path(candle_dir).expanduser() if candle_dir else None
     candle_files = ([source] if source.is_file() else discover_candles(source) if source.is_dir() else []) if source else []
-    if candle_files:
+    if uploaded:
+        if "upload_workspace" not in st.session_state:
+            st.session_state.upload_workspace = tempfile.TemporaryDirectory(prefix="btc-upload-")
+        workspace = Path(st.session_state.upload_workspace.name)
+        for item in uploaded:
+            buf = item.getbuffer()
+            digest = hashlib.sha256(buf).hexdigest()
+            folder = workspace / digest
+            folder.mkdir(exist_ok=True)
+            target = folder / Path(item.name).name
+            if not target.exists():
+                with target.open("wb") as f: f.write(buf)
+            candle_files.append(target)
+    elif candle_files and source:
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"data":str(source.resolve())}))
     rebuild_cache = st.checkbox("Rebuild local candle cache", value=False)
@@ -239,7 +243,7 @@ def main():
 
     st.subheader("2. Choose candle history and test settings")
     if not candle_files:
-        st.info("Browse to your local candle folder to discover CSV / Parquet files.")
+        st.info("Upload BTC data or select a path accessible to the Streamlit server.")
         return
 
     # Binance daily archives are named like BTCUSDT-1m-2020-01-01.zip.

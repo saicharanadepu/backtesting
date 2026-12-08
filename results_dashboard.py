@@ -17,6 +17,49 @@ def save_report(run_id, meta, results, trades):
     try: os.replace(tmp,ROOT/(run_id+".json"))
     finally: tmp.unlink(missing_ok=True)
 
+def direction_comparison(results, trades):
+    st.subheader("BUY vs SELL performance comparison")
+    st.caption("Independent runs are preferred. Combined runs can suppress opposite-side opportunities. R metrics include expired trades with recorded net R; drawdown is realized cumulative R, not account equity.")
+    minimum=st.number_input("Minimum SL/TP2 outcomes per side for comparison",min_value=1,max_value=500,value=100)
+    if not {"Configuration","side","status","net_r"}.issubset(trades.columns):
+        st.info("No direction-level trade data available.")
+        return
+    trades=trades.copy()
+    trades["Base"]=trades.Configuration.str.split("|",regex=False).str[0]
+    trades["net_r"]=pd.to_numeric(trades.net_r,errors="coerce")
+    rows=[]
+    for base,group in trades.groupby("Base"):
+        row={"Strategy":base}
+        for label,side in (("BUY","Long"),("SELL","Short")):
+            sub=group[group.side==side]
+            resolved=int(sub.status.isin(["SL","TP2"]).sum())
+            wins=int((sub.status=="TP2").sum())
+            closed=sub[sub.status.isin(["SL","TP2","EXPIRED"]) & sub.net_r.notna()]
+            rr=closed.net_r
+            gains=rr[rr>0].sum(); losses=-rr[rr<0].sum()
+            pf=float(gains/losses) if losses>0 else (float("inf") if gains>0 else None)
+            dd=None
+            if len(closed) and "resolved_at" in closed and closed.resolved_at.notna().all():
+                curve=closed.sort_values("resolved_at").net_r.cumsum()
+                dd=float((curve.cummax().clip(lower=0)-curve).max())
+            row.update({label+" Trades":resolved,label+" Win %":100*wins/resolved if resolved else None,label+" Net R":float(rr.sum()) if len(rr) else None,label+" PF":pf,label+" Expectancy R":float(rr.mean()) if len(rr) else None,label+" Max DD R":dd})
+        a,b=row["BUY Expectancy R"],row["SELL Expectancy R"]
+        if min(row["BUY Trades"],row["SELL Trades"])<minimum or a is None or b is None: best="Insufficient sample"
+        elif max(a,b)<=0: best="Neither profitable"
+        elif abs(a-b)<1e-9: best="Tie"
+        else: best="BUY" if a>b else "SELL"
+        row["Higher expectancy"]=best
+        rows.append(row)
+    table=pd.DataFrame(rows)
+    if table.empty: return
+    st.caption("Higher expectancy is an in-sample comparison, not a validated trading recommendation. PF = gross positive R / absolute gross negative R; infinity means no negative R recorded.")
+    choice=st.multiselect("Comparison outcome",sorted(table["Higher expectancy"].unique()))
+    if choice: table=table[table["Higher expectancy"].isin(choice)]
+    st.dataframe(table,hide_index=True,width="stretch")
+    st.download_button("Download BUY vs SELL comparison",table.to_csv(index=False),"direction_comparison.csv","text/csv")
+    if not table.empty:
+        st.bar_chart(table["Higher expectancy"].value_counts())
+
 def dashboard():
     st.header("Backtesting Results Dashboard")
     files=sorted(ROOT.glob("*.json"),key=lambda p:p.stat().st_mtime,reverse=True)
@@ -50,9 +93,14 @@ def dashboard():
     if df.empty:
         st.info("No finished configurations yet.")
         return
-    view=st.radio("Performance direction",["Combined","BUY","SELL"],horizontal=True)
+    view=st.radio("Performance direction",["Combined","BUY","SELL","Compare BUY vs SELL"],horizontal=True)
     raw_trades=pd.DataFrame(obj["trades"])
+    if view=="Compare BUY vs SELL":
+        direction_comparison(df,raw_trades)
+        return
     if view!="Combined":
+        if "Direction mode" in df:
+            df=df[df["Direction mode"].isna() | df["Direction mode"].isin(["Both",view])].copy()
         side="Long" if view=="BUY" else "Short"
         for idx,row in df.iterrows():
             subset=raw_trades[(raw_trades.Configuration==row.Strategy)&(raw_trades.side==side)] if {"Configuration","side","status"}.issubset(raw_trades.columns) else pd.DataFrame()

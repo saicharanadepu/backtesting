@@ -14,6 +14,7 @@ import concurrent.futures as cf
 import multiprocessing as mp
 import tempfile
 import queue
+import threading
 import hashlib
 import time
 import uuid
@@ -425,6 +426,12 @@ def main():
     workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
     st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
     force_retest = st.checkbox("Force retest (new checkpoint)", value=False)
+    def request_stop():
+        event=st.session_state.get("execution_cancel")
+        if event is not None: event.set()
+    st.button("Stop execution",on_click=request_stop,key="stop_execution")
+    if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
+        st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -507,6 +514,8 @@ def main():
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
             htf = tuple(confirmation_frames) if htf_enabled else ()
+            cancel=threading.Event()
+            st.session_state.execution_cancel=cancel
             folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
             folder.mkdir(parents=True)
             meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Running","Selected":len(task_ids),"Direction":"Both","Workers":workers}
@@ -560,47 +569,60 @@ def main():
                 sid,side=task.split("|"); parts=sid.split(":")
                 model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
                 db=registry/(key_for(task)+".sqlite3")
-                out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
+                out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side,cancel_event=cancel)
                 rows=out["cumulative"]; w=sum(x["status"]=="TP2" for x in rows); l=sum(x["status"]=="SL" for x in rows)
-                state="Completed" if out["target_reached"] else "Ended below target" if out["exhausted"] else "Running"
+                state="Completed" if out["target_reached"] else "Ended below target" if out["exhausted"] else "Stopped" if out.get("cancelled") else "Running"
                 if state=="Running" and not out["resolved"]: raise RuntimeError("No checkpoint progress")
                 return {"Strategy":task,"Direction mode":side,"Resolved":w+l,"Wins":w,"Losses":l,"Win rate %":100*w/(w+l) if w+l else None,"Net R":sum(float(x.get("net_r") or 0) for x in rows),"State":state},[dict(x,Configuration=task) for x in rows]
             def publish():
                 rows=[row for group in trades.values() for row in group]
                 save_report(folder.name,meta,list(results.values()),rows)
-                finished=sum(x["State"]!="Running" for x in results.values())
+                finished=sum(x["State"] in ("Completed","Ended below target","Failed") for x in results.values())
                 bar.progress(finished/len(task_ids))
                 status.write(f'{meta["Status"]} | {finished}/{len(task_ids)} configurations finished | {len(rows)} recorded trades')
             publish()
             todo=iter(task for task in task_ids if task not in reused)
+            pool=cf.ThreadPoolExecutor(max_workers=workers)
+            pending={}
+            def submit(task):
+                if task is not None and not cancel.is_set():
+                    results.setdefault(task,{"Strategy":task,"State":"Running"})
+                    pending[pool.submit(execute,task)]=task
+                    render(task)
+            def collect(future,task):
+                try: results[task],trades[task]=future.result()
+                except Exception as exc: results[task]={"Strategy":task,"State":"Failed","Error":str(exc)}
+                if results[task]["State"]!="Failed":
+                    conn.execute("INSERT OR REPLACE INTO results VALUES (?,?,?,?,?)",(key_for(task),identity,task,json.dumps(results[task],default=str),json.dumps(trades[task],default=str)))
+                    conn.commit()
             try:
-                with cf.ThreadPoolExecutor(max_workers=workers) as pool:
-                    pending={}
-                    def submit(task):
-                        if task is not None:
-                            results.setdefault(task,{"Strategy":task,"State":"Running"})
-                            render(task)
-                            pending[pool.submit(execute,task)]=task
-                    for _ in range(workers): submit(next(todo,None))
-                    while pending:
-                        done,_=cf.wait(pending,return_when=cf.FIRST_COMPLETED)
-                        for future in done:
-                            task=pending.pop(future)
-                            try: results[task],trades[task]=future.result()
-                            except Exception as exc: results[task]={"Strategy":task,"State":"Failed","Error":str(exc)}
-                            if results[task]["State"]!="Failed":
-                                conn.execute("INSERT OR REPLACE INTO results VALUES (?,?,?,?,?)",(key_for(task),identity,task,json.dumps(results[task],default=str),json.dumps(trades[task],default=str)))
-                                conn.commit()
-                            render(task)
-                            publish()
-                            submit(task if results[task]["State"]=="Running" else next(todo,None))
-                meta["Status"]="Finished with errors" if any(x["State"]=="Failed" for x in results.values()) else "Finished"
+                for _ in range(workers): submit(next(todo,None))
+                while pending and not cancel.is_set():
+                    done,_=cf.wait(pending,timeout=0.5,return_when=cf.FIRST_COMPLETED)
+                    for future in done:
+                        task=pending.pop(future)
+                        collect(future,task)
+                        render(task)
+                        publish()
+                        submit(task if results[task]["State"]=="Running" else next(todo,None))
+                    if not done:
+                        status.write("Running — waiting for next trade. Stop execution to pause.")
+                meta["Status"]="Stopped" if cancel.is_set() else "Finished with errors" if any(x["State"]=="Failed" for x in results.values()) else "Finished"
             except BaseException:
-                meta["Status"]="Interrupted"
+                meta["Status"]="Stopped"
                 raise
             finally:
-                publish()
+                cancel.set()
+                pool.shutdown(wait=True,cancel_futures=True)
+                for future,task in pending.items():
+                    if not future.cancelled(): collect(future,task)
+                for row in results.values():
+                    if row["State"]=="Running": row["State"]="Stopped"
+                rows=[row for group in trades.values() for row in group]
+                save_report(folder.name,meta,list(results.values()),rows)
                 conn.close()
+            publish_ui_count=sum(x["State"] in ("Completed","Ended below target","Failed") for x in results.values())
+            status.write(f'{meta["Status"]} | {publish_ui_count}/{len(task_ids)} configurations finished')
             st.dataframe(pd.DataFrame(list(results.values())),hide_index=True,width="stretch")
 
         except Exception as exc:

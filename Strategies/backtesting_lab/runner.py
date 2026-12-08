@@ -12,9 +12,10 @@ DEFAULT_RESULTS=Path.home()/"CryptoBacktesting"/"btc_results.sqlite3"
 
 def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False,
               db=DEFAULT_RESULTS, progress=None, prepared_context=None,
-              signal_cache=None, timeframe="1M", confirmation_frames=()):
+              signal_cache=None, timeframe="1M", confirmation_frames=(), direction="Both"):
     if (liquidity and variant is None) or variant not in (None,*VARIANTS) or model not in MODELS or not 1<=limit<=500 or start>=end:
         raise ValueError("Invalid batch settings")
+    if direction not in ("Both","BUY","SELL"): raise ValueError("Invalid direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
     step=FRAMES[timeframe]
     confirmation_frames=tuple(sorted(set(confirmation_frames),key=lambda k:FRAMES.get(k,0)))
@@ -40,6 +41,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         raise ValueError("Insufficient closed confirmation history")
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
     suffix="warm-v6-no-peer:"+",".join(confirmation_frames) if confirmation_frames else "warm-v6-no-peer"
+    suffix += ":"+direction
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}"
     with sqlite3.connect(db,timeout=30) as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS state (scope TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -78,7 +80,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                 higher=[k for k in FRAMES if FRAMES[k]>step]
                 htf=closed.get(higher[0]) if higher else None
                 biases=None
-                for side in (1,-1):
+                for side in ((1,) if direction=="BUY" else (-1,) if direction=="SELL" else (1,-1)):
                     ck=(timeframe,model,t,side)
                     if signal_cache is not None and ck in signal_cache: out=signal_cache[ck]
                     else:

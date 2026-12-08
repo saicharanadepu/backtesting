@@ -176,7 +176,7 @@ def normalize_candles(path: Path) -> pd.DataFrame:
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
-    st.caption("LOCAL BACKEND v4 | One worker | Persistent reports")
+    st.caption("LOCAL BACKEND v5 | CPU parallelism | Persistent reports")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
     page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
@@ -384,7 +384,8 @@ def main():
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     direction = "Independent"
     task_ids = [f"{sid}|{side}" for sid in selected_ids for side in ("BUY","SELL")]
-    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. One backend worker; no Job Monitor.")
+    workers = st.selectbox("CPU workers", [1, 2, 4, 8], index=1)
+    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. {workers} CPU workers; no Job Monitor.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -471,13 +472,13 @@ def main():
             folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
             folder.mkdir(parents=True)
             run_data.to_pickle(folder/"candles.pkl")
-            cfg=dict(root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids)})
+            cfg=dict(workers=workers,root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids)})
             (folder/"run.json").write_text(json.dumps(cfg),encoding="utf-8")
             backend=Path(__file__).resolve().with_name("local_backend.py")
             flags=getattr(subprocess,"CREATE_NEW_CONSOLE",0)
             with (folder/"backend.log").open("a",encoding="utf-8") as log:
                 subprocess.Popen([sys.executable,str(backend),str(folder)],cwd=str(backend.parent),stdout=log,stderr=log,creationflags=flags)
-            st.success("Single backend process launched. Open Results dashboard to view saved reports; refresh to see updates.")
+            st.success("Local parallel backend launched. Open Results dashboard to view saved reports; refresh to see updates.")
             st.code(str(folder))
             st.code(f'"{sys.executable}" "{backend}" "{folder}"')
 

@@ -35,6 +35,8 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
                   timeframe=timeframe, confirmation_frames=htf, progress=progress)
     inspect.signature(RUN).bind(DATA, model, **kwargs)
     while True:
+        if (Path(checkpoint_root)/"stop").exists():
+            return (dict(summary,State="Stopped") if previous is not None else {"Strategy":sid,"State":"Cancelled"}), (rows if previous is not None else [])
         result = RUN(DATA, model, **kwargs)
         rows = result['cumulative']
         wins = sum(x.get('status')=='TP2' for x in rows)

@@ -179,15 +179,11 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
     if page == "BTC Notes":
         from btc_notes_ui import render
         render(normalize_candles)
-        return
-    if page == "Job monitor":
-        from job_monitor import monitor
-        monitor()
         return
     if page == "Results dashboard":
         dashboard()
@@ -468,7 +464,6 @@ def main():
                 raise ValueError("Not enough historical candles for warmup and selected date range.")
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
-            import subprocess
             htf = tuple(confirmation_frames) if htf_enabled else ()
             checkpoint_root = Path.home() / ".btc_backtesting" / "jobs" / uuid.uuid4().hex
             checkpoint_root.mkdir(parents=True)
@@ -476,11 +471,13 @@ def main():
             run_data.to_pickle(checkpoint_root/"candles.pkl")
             cfg=dict(meta=meta,direction=direction,ids=task_ids,root=root_str,start=start_ts,end=end_ts,htf=list(htf),batch=int(batch_size),workers=min(int(workers),len(task_ids)))
             (checkpoint_root/"job.json").write_text(json.dumps(cfg))
-            flags = {"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name=="nt" else {"start_new_session":True}
-            with (checkpoint_root/"worker.log").open("ab") as log:
-                proc=subprocess.Popen([sys.executable,str(repo_root/"background_job.py"),str(checkpoint_root)],stdin=subprocess.DEVNULL,stdout=log,stderr=log,**flags)
-            (checkpoint_root/"pid").write_text(str(proc.pid))
-            st.success(f"Background job submitted: {checkpoint_root.name}. Open Job monitor to follow progress.")
+            from background_job import run_job
+            with st.spinner("Running selected configurations across the selected dates…"):
+                run_job(str(checkpoint_root))
+            report=json.loads((checkpoint_root/"status.json").read_text())
+            st.dataframe(pd.DataFrame(report["states"]),width="stretch")
+            st.write("Run status: "+report["meta"]["Status"])
+
         except Exception as exc:
             st.exception(exc)
 

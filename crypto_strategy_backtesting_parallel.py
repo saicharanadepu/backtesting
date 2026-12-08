@@ -367,7 +367,7 @@ def main():
         all_ids = sorted(set(configuration_ids()) | set(PA_MODELS))
         st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
         st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
-        if len(set(configuration_ids())) < 308:
+        if family != "PA" and len(set(configuration_ids())) < 308:
             st.error(f"Outdated strategy registry: {len(set(configuration_ids()))}/308 baseline configurations. Update the selected strategy folder and restart Streamlit before running.")
             return
         ids = [sid for sid in all_ids if family == "All" or sid.startswith(family)]

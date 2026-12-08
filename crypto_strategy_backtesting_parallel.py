@@ -363,7 +363,13 @@ def main():
                 "before using live scan progress."
             )
             return
-        ids = sorted([sid for sid in configuration_ids() if family == "All" or sid.startswith(family)])
+        all_ids = sorted(set(configuration_ids()))
+        st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
+        st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
+        if len(all_ids) < 308:
+            st.error(f"Outdated strategy registry: {len(all_ids)}/308 baseline configurations. Update the selected strategy folder and restart Streamlit before running.")
+            return
+        ids = [sid for sid in all_ids if family == "All" or sid.startswith(family)]
     except Exception as exc:
         st.error(f"Could not import the selected strategy project: {exc}")
         return

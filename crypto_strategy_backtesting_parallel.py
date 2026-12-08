@@ -29,6 +29,7 @@ from datetime import date, timedelta
 
 from parallel_backtest_worker import init_worker, execute_strategy
 from local_candle_cache import load_cached
+from results_dashboard import dashboard, save_report
 
 import pandas as pd
 import streamlit as st
@@ -178,6 +179,10 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
+    page = st.sidebar.radio("Workspace", ["Run backtest", "Results dashboard"])
+    if page == "Results dashboard":
+        dashboard()
+        return
     st.subheader("1. Select local BTC data")
     repo_root = Path(__file__).resolve().parent
     settings = Path.home() / ".btc_backtesting" / "settings.json"
@@ -451,6 +456,8 @@ def main():
             # New checkpoint namespace prevents mixing old results or different HTF settings.
             checkpoint_root = Path.cwd() / "parallel_checkpoints" / uuid.uuid4().hex
             checkpoint_root.mkdir(parents=True, exist_ok=True)
+            run_id = checkpoint_root.name
+            meta = {"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Selected":len(selected_ids),"Status":"Running"}
             st.caption(f"Checkpoint folder: {checkpoint_root}")
             with tempfile.TemporaryDirectory() as tmp:
                 data_path = str(Path(tmp) / "candles.pkl")
@@ -482,6 +489,8 @@ def main():
                                 results.append(summary)
                                 states[sid].update(summary)
                                 done_count += 1
+                            if done:
+                                save_report(run_id,meta,results,all_trades)
                             overall_progress.progress(done_count / len(selected_ids), text=f"Finished {done_count}/{len(selected_ids)} configurations")
                             live_table.dataframe(pd.DataFrame(states.values()), use_container_width=True, hide_index=True)
                         failed = sum(x.get("State") == "Failed" for x in results)
@@ -489,7 +498,10 @@ def main():
                             status.warning(f"Finished with {failed} failed configurations. See report.")
                         else:
                             status.success("Execution finished.")
+            meta["Status"] = "Finished"
+            save_report(run_id,meta,results,all_trades)
             report = pd.DataFrame(results)
+            st.info("Saved execution is available in the Results dashboard from the sidebar.")
             st.subheader("Strategy results")
             st.dataframe(report, use_container_width=True, hide_index=True)
             st.download_button("Download results CSV", report.to_csv(index=False),

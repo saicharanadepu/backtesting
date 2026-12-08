@@ -560,9 +560,10 @@ def main():
                 state="Saved / "+row["State"] if task in reused else row.get("State","Pending")
                 rate=f"{100*w/n:.2f}%" if n else "—"
                 summary.markdown(f"**{task.split(chr(124))[0]} | {entry_tf} | {scenario}** — {state} | Executions **{n}/500** | Pass **{w}** | Fail **{l}** | Win rate **{rate}**")
-                rows=trades.get(task,[])
+                rows=[x for x in trades.get(task,[]) if x.get("status") in ("SL","TP2")]
                 if rows:
                     frame=pd.DataFrame(rows)
+                    frame["status"]=frame["status"].replace({"TP2":"PASS","SL":"FAIL"})
                     frame["Direction"]=frame.get("side",pd.Series(index=frame.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
                     frame["Signal UTC"]=pd.to_datetime(frame.get("signal_close",pd.Series(index=frame.index,dtype=float)),unit="s",utc=True,errors="coerce")
                     cols={"Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","status":"Outcome","net_r":"Net R"}

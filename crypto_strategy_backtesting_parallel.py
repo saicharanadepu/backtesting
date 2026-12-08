@@ -319,7 +319,7 @@ def main():
     entry_tf = c.selectbox("Entry timeframe", ["1M","5M","15M","30M","1H","4H","1D"], index=1 if common_step <= 300 else 0)
     family = st.selectbox("Strategy family", ["All", "SMC", "DOW", "PA"])
     run_mode = st.selectbox("Run mode", ["All selected configurations", "One configuration first"])
-    batch_size = st.selectbox("Checkpoint batch size", [1, 5, 10, 25, 50], index=0)
+
 
     frame_seconds = {"1M":60, "5M":300, "15M":900, "30M":1800,
                      "1H":3600, "4H":14400, "6H":21600, "12H":43200,
@@ -376,13 +376,9 @@ def main():
     if run_mode == "One configuration first" and selected_ids:
         selected_ids = selected_ids[:1]
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
-    cloud = str(repo_root).startswith("/mount/src/")
-    direction = st.radio("Trade direction", ["Independent","Both","BUY","SELL"], horizontal=True, format_func=lambda x: {"Independent":"BUY & SELL independently","Both":"BUY + SELL combined","BUY":"BUY only (Long)","SELL":"SELL only (Short)"}[x])
-    task_ids = [f"{sid}|{side}" for sid in selected_ids for side in ("BUY","SELL")] if direction=="Independent" else list(selected_ids)
-    st.caption(f"{len(task_ids):,} execution tasks; up to {len(task_ids)*500:,} SL/TP2 outcomes targeted.")
-    workers = st.selectbox("Parallel CPU workers", [1, 2] if cloud else [1, 2, 4, 6, 8, 12], index=0 if cloud else 1)
-    if cloud: st.caption("Cloud worker count limited to reduce memory pressure.")
-    st.caption("Each worker has its own context and database. Start with 2 workers if RAM is limited.")
+    direction = "Independent"
+    task_ids = [f"{sid}|{side}" for sid in selected_ids for side in ("BUY","SELL")]
+    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. Single process; no background job monitor.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -478,6 +474,40 @@ def main():
             st.dataframe(pd.DataFrame(report["states"]),width="stretch")
             st.write("Run status: "+report["meta"]["Status"])
 
+        except Exception as exc:
+            st.exception(exc)
+
+if __name__ == "__main__":
+    main()            htf = tuple(confirmation_frames) if htf_enabled else ()
+            context = build_context(run_data)
+            checkpoint_root = Path.home() / ".btc_backtesting" / "direct"
+            checkpoint_root.mkdir(parents=True, exist_ok=True)
+            results=[]
+            status=st.empty()
+            table=st.empty()
+            bar=st.progress(0)
+            for idx,task in enumerate(task_ids):
+                sid,side=task.split("|")
+                parts=sid.split(":")
+                model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
+                db=checkpoint_root/(hashlib.sha256(repr((task,start_ts,end_ts,entry_tf,htf,keys)).encode()).hexdigest()+".sqlite3")
+                status.write(f"Testing {task} ({idx+1}/{len(task_ids)})")
+                try:
+                    while True:
+                        result=run_batch(run_data,model,start=start_ts,end=end_ts,limit=50,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
+                        rows=result["cumulative"]
+                        wins=sum(x["status"]=="TP2" for x in rows)
+                        losses=sum(x["status"]=="SL" for x in rows)
+                        n=wins+losses
+                        summary={"Strategy":sid,"Side":side,"Trades":n,"Wins":wins,"Losses":losses,"Win rate %":round(100*wins/n,2) if n else None,"Net R":round(sum(float(x.get("net_r") or 0) for x in rows),3)}
+                        if result["target_reached"] or result["exhausted"] or not result["resolved"]: break
+                    results.append(summary)
+                except Exception as exc:
+                    results.append({"Strategy":sid,"Side":side,"Error":str(exc)})
+                table.dataframe(pd.DataFrame(results),width="stretch")
+                bar.progress((idx+1)/len(task_ids))
+            status.success("Backtesting finished")
+            st.download_button("Download BUY/SELL results",pd.DataFrame(results).to_csv(index=False),"btc_direction_results.csv","text/csv")
         except Exception as exc:
             st.exception(exc)
 

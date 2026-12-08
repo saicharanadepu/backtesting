@@ -26,7 +26,7 @@ def main(folder):
         with ctx.Manager() as manager:
             events=manager.Queue()
             with cf.ProcessPoolExecutor(max_workers=min(cfg["workers"],len(ids)),mp_context=ctx,initializer=init_worker,initargs=(cfg["root"],str(p/"candles.pkl"),events)) as pool:
-                pending={pool.submit(execute_strategy,sid,cfg["start"],cfg["end"],meta["Entry"],tuple(cfg["htf"]),cfg["batch"],str(p)):sid for sid in ids}
+                pending={pool.submit(execute_strategy,sid,cfg["start"],cfg["end"],meta["Entry"],tuple(cfg["htf"]),cfg["batch"],str(p),cfg.get("direction","Both")):sid for sid in ids}
                 while pending:
                     stopping=(p/"stop").exists()
                     if stopping:

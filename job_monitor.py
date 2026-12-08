@@ -26,7 +26,7 @@ def monitor():
         if active and st.button("Request stop",key="stop_"+p.name):
             (p/"stop").touch()
             st.info("Stop requested. Running batches will finish before stopping.")
-        if status["states"]: st.dataframe(pd.DataFrame(status["states"]),hide_index=True,use_container_width=True)
+        if status["states"]: st.dataframe(pd.DataFrame(status["states"]),hide_index=True,width="stretch")
         log=p/"worker.log"
         if log.exists():
             with log.open("rb") as f:

@@ -22,7 +22,8 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
     if '|' in sid:
         direction = sid.split('|',1)[1]
     parts = sid.split('|',1)[0].split(':')
-    model = STRATEGIES[parts[0]][0]
+    from local_price_action import MODELS as PA_MODELS
+    model = parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
     db = Path(checkpoint_root) / (hashlib.sha256(sid.encode()).hexdigest() + '.sqlite3')
     EVENTS.put((sid, {'State': 'Running'}))
     callbacks = 0

@@ -484,8 +484,9 @@ def main():
                         n=wins+losses
                         summary={"Strategy":sid,"Side":side,"Trades":n,"Wins":wins,"Losses":losses,"Win rate %":round(100*wins/n,2) if n else None,"Net R":round(sum(float(x.get("net_r") or 0) for x in rows),3)}
                         status.write(f"Testing {task} ({idx+1}/{len(task_ids)}) — {n} resolved trades")
+                        table.dataframe(pd.DataFrame(results + [dict(summary, State="Running")]),width="stretch")
                         if result["target_reached"] or result["exhausted"] or not result["resolved"]: break
-                    results.append(summary)
+                    results.append(dict(summary, State="Completed" if result["target_reached"] else "Timeline ended"))
                 except Exception as exc:
                     results.append({"Strategy":sid,"Side":side,"Error":str(exc)})
                 table.dataframe(pd.DataFrame(results),width="stretch")

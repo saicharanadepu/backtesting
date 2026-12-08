@@ -19,7 +19,7 @@ def init_worker(root, data_path, events):
 
 
 def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_root, direction="Both"):
-    parts = sid.split(':')
+    parts = sid.split('|',1)[0].split(':')
     model = STRATEGIES[parts[0]][0]
     db = Path(checkpoint_root) / (hashlib.sha256(sid.encode()).hexdigest() + '.sqlite3')
     EVENTS.put((sid, {'State': 'Running'}))

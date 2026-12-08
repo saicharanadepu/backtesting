@@ -371,7 +371,7 @@ def main():
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     workers = st.selectbox("Parallel CPU workers", [1, 2, 4, 6, 8, 12], index=2)
     st.caption("Each worker has its own context and database. Start with 2 workers if RAM is limited.")
-    if st.button("Run backtest", type="primary", use_container_width=True,
+    if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
             if common_step != 60:

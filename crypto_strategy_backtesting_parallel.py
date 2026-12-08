@@ -211,7 +211,7 @@ def running_report():
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
-    st.caption("LOCAL v6 | In-page threads | Persistent reports")
+    st.caption("LOCAL v7 | Persistent strategy registry | In-page threads")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
     page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
@@ -424,6 +424,7 @@ def main():
     task_ids = [f"{sid}|Both" for sid in selected_ids]
     workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
     st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
+    force_retest = st.checkbox("Force retest (new checkpoint)", value=False)
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -510,13 +511,55 @@ def main():
             folder.mkdir(parents=True)
             meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Running","Selected":len(task_ids),"Direction":"Both","Workers":workers}
             (folder/"run.json").write_text(json.dumps({"meta":meta}),encoding="utf-8")
-            context=build_context(run_data)
-            results={}; trades={}
-            status=st.empty(); table=st.empty(); bar=st.progress(0)
+            registry=Path.home()/".btc_backtesting"/"strategy_registry"
+            registry.mkdir(parents=True,exist_ok=True)
+            digest=hashlib.sha256(pd.util.hash_pandas_object(run_data,index=False).values.tobytes())
+            code_files=set(Path(root_str).rglob("*.py"))
+            code_files.update(Path(__file__).resolve().with_name(n) for n in ("local_direction_runner.py","local_price_action.py"))
+            for f in sorted(code_files):
+                if f.is_file():
+                    digest.update(str(f).encode()); digest.update(f.read_bytes())
+            identity=json.dumps({"asset":"BTC","start":start_ts,"end":end_ts,"entry":entry_tf,"htf":sorted(htf),"direction":"Both","target":500,"fingerprint":digest.hexdigest(),"retest":folder.name if force_retest else ""},sort_keys=True)
+            registry_db=registry/"index.sqlite3"
+            conn=sqlite3.connect(registry_db,timeout=30)
+            conn.execute("CREATE TABLE IF NOT EXISTS results (key TEXT PRIMARY KEY, identity TEXT, task TEXT, summary TEXT, trades TEXT)")
+            conn.commit()
+            def key_for(task):
+                return hashlib.sha256((identity+"|"+task).encode()).hexdigest()
+            results={}; trades={}; reused=set()
+            for task in task_ids:
+                saved=conn.execute("SELECT summary,trades FROM results WHERE key=?",(key_for(task),)).fetchone()
+                if saved:
+                    results[task]=json.loads(saved[0]); trades[task]=json.loads(saved[1])
+                    if results[task]["State"] in ("Completed","Ended below target"): reused.add(task)
+            context=build_context(run_data) if len(reused)<len(task_ids) else None
+            status=st.empty(); bar=st.progress(0)
+            st.caption("Expand a strategy to view its individual trade history.")
+            parents={}
+            for task in task_ids:
+                sid=task.split("|")[0]; parts=sid.split(":")
+                scenario=" / ".join(PA_MODELS[parts[0]]) if parts[0] in PA_MODELS else " / ".join(parts)
+                with st.expander(f"{sid} | {entry_tf} | {scenario}",expanded=False):
+                    parents[task]=(st.empty(),st.empty(),scenario)
+            def render(task):
+                summary,child,scenario=parents[task]
+                row=results.get(task,{})
+                n=row.get("Resolved",0); w=row.get("Wins",0); l=row.get("Losses",0)
+                state="Saved / "+row["State"] if task in reused else row.get("State","Pending")
+                summary.write(f"{state} | Executions {n}/500 | Pass {w} | Fail {l} | Win rate {100*w/n:.2f}%" if n else f"{state} | Executions 0/500 | Pass 0 | Fail 0 | Win rate —")
+                rows=trades.get(task,[])
+                if rows:
+                    frame=pd.DataFrame(rows)
+                    frame["Direction"]=frame.get("side",pd.Series(index=frame.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
+                    frame["Signal UTC"]=pd.to_datetime(frame.get("signal_close",pd.Series(index=frame.index,dtype=float)),unit="s",utc=True,errors="coerce")
+                    cols={"Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","status":"Outcome","net_r":"Net R"}
+                    child.dataframe(frame.reindex(columns=list(cols)).rename(columns=cols),hide_index=True,width="stretch")
+                elif row.get("Error"): child.error(row["Error"])
+            for task in task_ids: render(task)
             def execute(task):
                 sid,side=task.split("|"); parts=sid.split(":")
                 model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
-                db=folder/(hashlib.sha256(task.encode()).hexdigest()+".sqlite3")
+                db=registry/(key_for(task)+".sqlite3")
                 out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
                 rows=out["cumulative"]; w=sum(x["status"]=="TP2" for x in rows); l=sum(x["status"]=="SL" for x in rows)
                 state="Completed" if out["target_reached"] else "Ended below target" if out["exhausted"] else "Running"
@@ -528,19 +571,16 @@ def main():
                 finished=sum(x["State"]!="Running" for x in results.values())
                 bar.progress(finished/len(task_ids))
                 status.write(f'{meta["Status"]} | {finished}/{len(task_ids)} configurations finished | {len(rows)} recorded trades')
-                if rows:
-                    frame=pd.DataFrame(rows)
-                    frame["Direction"]=frame.get("side",pd.Series(index=frame.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
-                    frame["Signal UTC"]=pd.to_datetime(frame.get("signal_close",pd.Series(index=frame.index,dtype=float)),unit="s",utc=True,errors="coerce")
-                    cols={"Configuration":"Strategy","Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","status":"Outcome","net_r":"Net R"}
-                    table.dataframe(frame.reindex(columns=list(cols)).rename(columns=cols).tail(1000),hide_index=True,width="stretch",height=520)
             publish()
-            todo=iter(task_ids)
+            todo=iter(task for task in task_ids if task not in reused)
             try:
                 with cf.ThreadPoolExecutor(max_workers=workers) as pool:
                     pending={}
                     def submit(task):
-                        if task is not None: pending[pool.submit(execute,task)]=task
+                        if task is not None:
+                            results.setdefault(task,{"Strategy":task,"State":"Running"})
+                            render(task)
+                            pending[pool.submit(execute,task)]=task
                     for _ in range(workers): submit(next(todo,None))
                     while pending:
                         done,_=cf.wait(pending,return_when=cf.FIRST_COMPLETED)
@@ -548,6 +588,10 @@ def main():
                             task=pending.pop(future)
                             try: results[task],trades[task]=future.result()
                             except Exception as exc: results[task]={"Strategy":task,"State":"Failed","Error":str(exc)}
+                            if results[task]["State"]!="Failed":
+                                conn.execute("INSERT OR REPLACE INTO results VALUES (?,?,?,?,?)",(key_for(task),identity,task,json.dumps(results[task],default=str),json.dumps(trades[task],default=str)))
+                                conn.commit()
+                            render(task)
                             publish()
                             submit(task if results[task]["State"]=="Running" else next(todo,None))
                 meta["Status"]="Finished with errors" if any(x["State"]=="Failed" for x in results.values()) else "Finished"
@@ -556,6 +600,7 @@ def main():
                 raise
             finally:
                 publish()
+                conn.close()
             st.dataframe(pd.DataFrame(list(results.values())),hide_index=True,width="stretch")
 
         except Exception as exc:

@@ -369,7 +369,9 @@ def main():
     if run_mode == "One configuration first" and selected_ids:
         selected_ids = selected_ids[:1]
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
-    workers = st.selectbox("Parallel CPU workers", [1, 2, 4, 6, 8, 12], index=2)
+    cloud = str(repo_root).startswith("/mount/src/")
+    workers = st.selectbox("Parallel CPU workers", [1, 2] if cloud else [1, 2, 4, 6, 8, 12], index=0 if cloud else 1)
+    if cloud: st.caption("Cloud worker count limited to reduce memory pressure.")
     st.caption("Each worker has its own context and database. Start with 2 workers if RAM is limited.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):

@@ -179,8 +179,12 @@ def main():
     st.title("Crypto Strategy Backtesting Studio")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Run backtest", "Job monitor", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
+    if page == "BTC Notes":
+        from btc_notes_ui import render
+        render(normalize_candles)
+        return
     if page == "Job monitor":
         from job_monitor import monitor
         monitor()

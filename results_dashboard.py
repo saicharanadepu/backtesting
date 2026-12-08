@@ -50,6 +50,16 @@ def dashboard():
     if df.empty:
         st.info("No finished configurations yet.")
         return
+    view=st.radio("Performance direction",["Combined","BUY","SELL"],horizontal=True)
+    raw_trades=pd.DataFrame(obj["trades"])
+    if view!="Combined":
+        side="Long" if view=="BUY" else "Short"
+        for idx,row in df.iterrows():
+            subset=raw_trades[(raw_trades.Configuration==row.Strategy)&(raw_trades.side==side)] if {"Configuration","side","status"}.issubset(raw_trades.columns) else pd.DataFrame()
+            w=int((subset.status=="TP2").sum()) if not subset.empty else 0
+            l=int((subset.status=="SL").sum()) if not subset.empty else 0
+            df.loc[idx,["Resolved","Wins","Losses","Win rate %","Net R"]]=[w+l,w,l,100*w/(w+l) if w+l else float("nan"),pd.to_numeric(subset.get("net_r",pd.Series(dtype=float)),errors="coerce").sum()]
+        st.caption("Direction metrics use saved trades only; combined runs share one active setup, so independent direction runs can differ.")
     for c in ["Resolved","Wins","Losses","Win rate %","Net R"]:
         df[c]=pd.to_numeric(df.get(c,pd.Series(index=df.index,dtype=float)),errors="coerce")
     a,b,c=st.columns(3)
@@ -82,6 +92,7 @@ def dashboard():
         st.info("No saved trades.")
         return
     trades=trades[trades.Configuration.isin(df.Strategy)]
+    if view!="Combined" and "side" in trades: trades=trades[trades.side==("Long" if view=="BUY" else "Short")]
     a,b,c=st.columns(3)
     ids=a.multiselect("Trade strategy",sorted(trades.Configuration.unique()))
     sides=b.multiselect("Direction",sorted(trades.side.dropna().unique()) if "side" in trades else [])

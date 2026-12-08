@@ -152,6 +152,11 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         if biases is None: biases={k:structure_bias(v) for k,v in closed.items()}
                         if variant not in confirmations(window,side,alignment(timeframe,out["Direction"],biases)=="HTF aligned"): continue
                     candidate=dict(pair="BTCUSD",timeframe=timeframe,strategy=sid,version="2.2",mode="Local backtest",side=out["Direction"],signal_close=t+step,reference_entry=float(out["Reference entry"]),stop=float(out["Stop"]),tp2_price=float(out["TP2"]),filled=False,tp1=False,tp2=False,tp3=False,sl=False,status="PENDING")
+                    candidate["entry_reason"] = str(out.get("Reason") or out.get("Entry reason") or out.get("Evidence") or (": ".join(PA_MODELS[model]) if model in PA_MODELS else f"{model}: detector returned a valid entry"))
+                    candidate["signal_evidence"] = json.dumps(out, default=str)
+                    candidate["entry_filters"] = json.dumps({"variant":variant,"htf":list(confirmation_frames),"liquidity":liquidity})
+                    candidate["signal_utc"] = str(stamp)
+                    candidate["trade_direction"] = "BUY" if side == 1 else "SELL"
                     if liquidity:
                         def close_frame(frame,step):
                             return None if frame is None else frame.assign(close_time=frame.timestamp+step)

@@ -382,10 +382,10 @@ def main():
     if run_mode == "One configuration first" and selected_ids:
         selected_ids = selected_ids[:1]
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
-    direction = "Independent"
-    task_ids = [f"{sid}|{side}" for sid in selected_ids for side in ("BUY","SELL")]
+    direction = "Both"
+    task_ids = [f"{sid}|Both" for sid in selected_ids]
     workers = st.selectbox("CPU workers", [1, 2, 4, 8], index=1)
-    st.caption(f"{len(task_ids):,} independent BUY/SELL tests. {workers} CPU workers; no Job Monitor.")
+    st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} CPU workers; no Job Monitor.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -472,7 +472,7 @@ def main():
             folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
             folder.mkdir(parents=True)
             run_data.to_pickle(folder/"candles.pkl")
-            cfg=dict(workers=workers,root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids)})
+            cfg=dict(workers=workers,root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids),"Direction":"Both"})
             (folder/"run.json").write_text(json.dumps(cfg),encoding="utf-8")
             backend=Path(__file__).resolve().with_name("local_backend.py")
             flags=getattr(subprocess,"CREATE_NEW_CONSOLE",0)

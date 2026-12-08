@@ -351,7 +351,7 @@ def main():
         importlib.invalidate_caches()
         from smc_strategy_registry import STRATEGIES, configuration_ids
         from local_direction_runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id, compatible_detect
-        st.caption(f"Runner source: {sys.modules[\"local_direction_runner\"].__file__}")
+        st.caption("Runner source: " + str(sys.modules['local_direction_runner'].__file__))
         from backtesting_lab.context import build_context
         if "progress" not in inspect.signature(run_batch).parameters:
             st.error(

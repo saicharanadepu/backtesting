@@ -211,10 +211,10 @@ def running_report():
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
-    st.caption("LOCAL BACKEND v5 | CPU parallelism | Persistent reports")
+    st.caption("LOCAL v6 | In-page threads | Persistent reports")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Run backtest", "Running report", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
     if page == "BTC Notes":
         from btc_notes_ui import render
@@ -422,8 +422,8 @@ def main():
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     direction = "Both"
     task_ids = [f"{sid}|Both" for sid in selected_ids]
-    workers = st.selectbox("CPU workers", [1, 2, 4, 8], index=1)
-    st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} CPU workers; no Job Monitor.")
+    workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
+    st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
     if st.button("Run backtest", type="primary", width="stretch",
                  disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
         try:
@@ -506,19 +506,57 @@ def main():
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
             htf = tuple(confirmation_frames) if htf_enabled else ()
-            import subprocess
             folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
             folder.mkdir(parents=True)
-            run_data.to_pickle(folder/"candles.pkl")
-            cfg=dict(workers=workers,root=root_str,ids=task_ids,start=start_ts,end=end_ts,htf=list(htf),meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Queued","Selected":len(task_ids),"Direction":"Both"})
-            (folder/"run.json").write_text(json.dumps(cfg),encoding="utf-8")
-            backend=Path(__file__).resolve().with_name("local_backend.py")
-            flags=getattr(subprocess,"CREATE_NEW_CONSOLE",0)
-            with (folder/"backend.log").open("a",encoding="utf-8") as log:
-                subprocess.Popen([sys.executable,str(backend),str(folder)],cwd=str(backend.parent),stdout=log,stderr=log,creationflags=flags)
-            st.success("Local parallel backend launched. Open Running report to watch individual trades automatically.")
-            st.code(str(folder))
-            st.code(f'"{sys.executable}" "{backend}" "{folder}"')
+            meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Running","Selected":len(task_ids),"Direction":"Both","Workers":workers}
+            (folder/"run.json").write_text(json.dumps({"meta":meta}),encoding="utf-8")
+            context=build_context(run_data)
+            results={}; trades={}
+            status=st.empty(); table=st.empty(); bar=st.progress(0)
+            def execute(task):
+                sid,side=task.split("|"); parts=sid.split(":")
+                model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
+                db=folder/(hashlib.sha256(task.encode()).hexdigest()+".sqlite3")
+                out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side)
+                rows=out["cumulative"]; w=sum(x["status"]=="TP2" for x in rows); l=sum(x["status"]=="SL" for x in rows)
+                state="Completed" if out["target_reached"] else "Ended below target" if out["exhausted"] else "Running"
+                if state=="Running" and not out["resolved"]: raise RuntimeError("No checkpoint progress")
+                return {"Strategy":task,"Direction mode":side,"Resolved":w+l,"Wins":w,"Losses":l,"Win rate %":100*w/(w+l) if w+l else None,"Net R":sum(float(x.get("net_r") or 0) for x in rows),"State":state},[dict(x,Configuration=task) for x in rows]
+            def publish():
+                rows=[row for group in trades.values() for row in group]
+                save_report(folder.name,meta,list(results.values()),rows)
+                finished=sum(x["State"]!="Running" for x in results.values())
+                bar.progress(finished/len(task_ids))
+                status.write(f'{meta["Status"]} | {finished}/{len(task_ids)} configurations finished | {len(rows)} recorded trades')
+                if rows:
+                    frame=pd.DataFrame(rows)
+                    frame["Direction"]=frame.get("side",pd.Series(index=frame.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
+                    frame["Signal UTC"]=pd.to_datetime(frame.get("signal_close",pd.Series(index=frame.index,dtype=float)),unit="s",utc=True,errors="coerce")
+                    cols={"Configuration":"Strategy","Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","status":"Outcome","net_r":"Net R"}
+                    table.dataframe(frame.reindex(columns=list(cols)).rename(columns=cols).tail(1000),hide_index=True,width="stretch",height=520)
+            publish()
+            todo=iter(task_ids)
+            try:
+                with cf.ThreadPoolExecutor(max_workers=workers) as pool:
+                    pending={}
+                    def submit(task):
+                        if task is not None: pending[pool.submit(execute,task)]=task
+                    for _ in range(workers): submit(next(todo,None))
+                    while pending:
+                        done,_=cf.wait(pending,return_when=cf.FIRST_COMPLETED)
+                        for future in done:
+                            task=pending.pop(future)
+                            try: results[task],trades[task]=future.result()
+                            except Exception as exc: results[task]={"Strategy":task,"State":"Failed","Error":str(exc)}
+                            publish()
+                            submit(task if results[task]["State"]=="Running" else next(todo,None))
+                meta["Status"]="Finished with errors" if any(x["State"]=="Failed" for x in results.values()) else "Finished"
+            except BaseException:
+                meta["Status"]="Interrupted"
+                raise
+            finally:
+                publish()
+            st.dataframe(pd.DataFrame(list(results.values())),hide_index=True,width="stretch")
 
         except Exception as exc:
             st.exception(exc)

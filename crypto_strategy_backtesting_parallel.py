@@ -518,7 +518,7 @@ def main():
             st.session_state.execution_cancel=cancel
             folder=Path.home()/".btc_backtesting"/"backend_runs"/uuid.uuid4().hex
             folder.mkdir(parents=True)
-            meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Running","Selected":len(task_ids),"Direction":"Both","Workers":workers}
+            meta={"Start":str(start_date),"End":str(end_date),"Entry":entry_tf,"HTF":", ".join(htf) or "None","Status":"Running","Selected":len(task_ids),"Direction":"Both","Workers":workers,"Report version":7}
             (folder/"run.json").write_text(json.dumps({"meta":meta}),encoding="utf-8")
             registry=Path.home()/".btc_backtesting"/"strategy_registry"
             registry.mkdir(parents=True,exist_ok=True)

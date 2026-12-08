@@ -1,7 +1,7 @@
 """Independent background job coordinator, launched as a separate process."""
 import concurrent.futures as cf
 import multiprocessing as mp
-import json, os, sys, time, queue
+import json, os, sys, time, queue, sqlite3
 from pathlib import Path
 from parallel_backtest_worker import init_worker, execute_strategy
 from results_dashboard import save_report
@@ -13,15 +13,33 @@ def write(path,obj):
 
 def main(folder):
     p=Path(folder)
+    with sqlite3.connect(p/'coordinator_lock.sqlite3',timeout=0) as lock:
+        lock.execute('BEGIN EXCLUSIVE')
+        run_job(folder)
+
+def run_job(folder):
+    p=Path(folder)
     cfg=json.loads((p/"job.json").read_text())
     meta=cfg["meta"]
     ids=cfg["ids"]
     states={sid:{"Strategy":sid,"State":"Queued"} for sid in ids}
     results=[]; trades=[]
+    saved=Path.home()/'.btc_backtesting'/'reports'/(p.name+'.json')
+    if saved.exists():
+        old=json.loads(saved.read_text(encoding='utf-8'))
+        results=[r for r in old['results'] if r.get('Strategy') in ids and r.get('State') in ('Completed','Ended below target')]
+        finished={r['Strategy'] for r in results}
+        trades=[t for t in old['trades'] if t.get('Configuration') in finished]
+        for r in results: states[r['Strategy']].update(r)
+    else: finished=set()
+    ids=[sid for sid in ids if sid not in finished]
     def publish():
         write(p/"status.json",dict(meta=meta,states=list(states.values()),finished=len(results),heartbeat=time.time()))
     try:
-        meta["Status"]="Running"; publish()
+        meta["Status"]="Running"; meta.pop("Error",None); publish()
+        if not ids:
+            meta["Status"]="Finished"
+            return
         ctx=mp.get_context("spawn")
         with ctx.Manager() as manager:
             events=manager.Queue()

@@ -5,6 +5,7 @@ import pandas as pd
 def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
     d=data.reset_index(drop=True)
     h,l,c=(d[k].to_numpy(dtype=float) for k in ("high","low","close"))
+    o=d["open"].to_numpy(dtype=float) if "open" in d else np.r_[c[:1],c[:-1]]
     t=d.timestamp.to_numpy()
     if len(t)>1 and np.any(np.diff(t)<=0): raise ValueError("Candles must be chronological and unique")
     if not np.isfinite(np.column_stack((h,l,c))).all() or np.any(h<l): raise ValueError("Invalid OHLC")
@@ -233,19 +234,41 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                    breakout_at=None,breakout_side=None,retest_at=None,failure_at=None,
                    favorable_atr=None,adverse_atr=None,observation_bars=min(50,len(c)-1-i))
         direction=row["side"]
+        upper_slope=lower_slope=0.0
+        if name in ("Ascending Triangle","Descending Triangle","Symmetrical Triangle","Bullish Pennant","Bearish Pennant","Rising Wedge","Falling Wedge","Ascending Channel","Descending Channel","Horizontal Channel","Broadening Formation"):
+            up=[x for x in p if x in high_set]; dn=[x for x in p if x in low_set]
+            if len(up)>=2 and len(dn)>=2:
+                u=np.polyfit(np.array(up)-i,h[up],1); v=np.polyfit(np.array(dn)-i,l[dn],1)
+                if u[1]>v[1]:
+                    upper,lower=float(u[1]),float(v[1])
+                    upper_slope,lower_slope=float(u[0]),float(v[0])
+                    row.update(boundary_upper=upper,boundary_lower=lower,boundary_method="fitted pivot trendlines")
+        row.update(upper_slope=upper_slope,lower_slope=lower_slope,breakout_strength=None,
+                   breakout_body_atr=None,breakout_close_location=None,strong_retest_at=None,
+                   breakout_level=None,observation_status="complete" if row["observation_bars"]==50 else "partial")
         end=min(len(c),i+51)
         for k in range(i+1,end):
-            side=1 if c[k]>upper+.1*scale and c[k-1]<=upper+.1*scale else -1 if c[k]<lower-.1*scale and c[k-1]>=lower-.1*scale else 0
+            U=upper+upper_slope*(k-i); L=lower+lower_slope*(k-i)
+            if U<=L: break
+            side=1 if c[k]>U+.1*scale and c[k-1]<=U-upper_slope+.1*scale else -1 if c[k]<L-.1*scale and c[k-1]>=L-lower_slope-.1*scale else 0
             if not side or (direction and side!=direction): continue
-            level=upper if side==1 else lower
+            level=U if side==1 else L
+            slope=upper_slope if side==1 else lower_slope
+            row["breakout_level"]=level
+            body=side*(c[k]-o[k])/scale
+            location=(c[k]-l[k] if side==1 else h[k]-c[k])/max(h[k]-l[k],1e-12)
+            row.update(breakout_body_atr=float(body),breakout_close_location=float(location),breakout_strength="strong" if body>=.5 and location>=.7 and side*(c[k]-level)>=.2*scale else "weak")
             row["breakout_at"]=int(t[k]); row["breakout_side"]=side
             finish=min(len(c),k+21)
             for j in range(k+1,finish):
-                if side*(c[j]-level)<-.25*scale:
+                boundary=level+slope*(j-k)
+                if side*(c[j]-boundary)<-.25*scale:
                     row["failure_at"]=int(t[j]); break
                 touch=l[j] if side==1 else h[j]
-                if row["retest_at"] is None and abs(touch-level)<=.3*scale and side*(c[j]-level)>=0:
+                if row["retest_at"] is None and abs(touch-boundary)<=.3*scale and side*(c[j]-boundary)>=0:
                     row["retest_at"]=int(t[j])
+                if row["strong_retest_at"] is None and abs(touch-boundary)<=.3*scale and side*(c[j]-boundary)>=.2*scale and side*(c[j]-o[j])>=.2*scale and (c[j]-l[j] if side==1 else h[j]-c[j])>=.5*(h[j]-l[j]):
+                    row["strong_retest_at"]=int(t[j])
             if finish>k+1:
                 row["favorable_atr"]=float(max(0,max(h[k+1:finish])-c[k] if side==1 else c[k]-min(l[k+1:finish]))/scale)
                 row["adverse_atr"]=float(max(0,c[k]-min(l[k+1:finish]) if side==1 else max(h[k+1:finish])-c[k])/scale)
@@ -260,7 +283,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
         if key not in best or rank>best[key][0]: best[key]=(rank,row)
     for row in unique.values():
         row["representative"]=best[row["overlap_group"]][1] is row
-    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score","representative","boundary_upper","boundary_lower","boundary_method","breakout_at","breakout_side","retest_at","failure_at","favorable_atr","adverse_atr","observation_bars","followup_bars"])
+    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score","representative","boundary_upper","boundary_lower","boundary_method","breakout_at","breakout_side","retest_at","failure_at","favorable_atr","adverse_atr","observation_bars","followup_bars","upper_slope","lower_slope","breakout_strength","breakout_body_atr","breakout_close_location","strong_retest_at","breakout_level","observation_status"])
 
 if __name__=="__main__":
     import argparse

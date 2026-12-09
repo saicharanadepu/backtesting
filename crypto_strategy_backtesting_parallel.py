@@ -212,11 +212,15 @@ def running_report():
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
     st.title("Crypto Strategy Backtesting Studio")
-    st.caption("LOCAL v7 | Persistent strategy registry | In-page threads")
+    st.caption("LOCAL V13 | Three-step research workflow")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Step 1 · Data & patterns", "Step 2 · Strategy research", "Step 3 · Validation", "Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
+    if page in ("Step 2 · Strategy research","Step 3 · Validation"):
+        from geometry_workflow_ui import research_page,validation_page
+        (research_page if page.startswith("Step 2") else validation_page)()
+        return
     if page == "BTC Notes":
         from btc_notes_ui import render
         render(normalize_candles)
@@ -451,147 +455,32 @@ def main():
         st.error(f"Could not import the selected strategy project: {exc}")
         return
 
-    select_all = st.checkbox(f"Select all {len(ids)} available configurations", value=True)
-    selected_ids = ids if select_all else st.multiselect("Configurations to run", ids, default=ids[:1])
-    if run_mode == "One configuration first" and selected_ids:
-        selected_ids = selected_ids[:1]
-    st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
-    direction = "Both"
-    compare_pa = st.checkbox("Compare PA volume ON and OFF", value=True) if any(s in PA_MODELS for s in selected_ids) else False
-    task_ids = [f"{sid}|Both" for sid in selected_ids]
-    if compare_pa:
-        task_ids += [f"{sid}|Both|NO_VOL" for sid in selected_ids if sid in PA_MODELS]
-    max_trades = int(st.number_input("Maximum completed trades per configuration", min_value=1, max_value=10000, value=250, step=1))
-    workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
-    st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
-    force_retest = st.checkbox("Force retest (new checkpoint)", value=False)
-    def request_stop():
-        event=st.session_state.get("execution_cancel")
-        if event is not None: event.set()
-    st.button("Stop execution",on_click=request_stop,key="stop_execution")
-    if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
-        st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
-    geometry_only = st.checkbox("Pattern geometry testing only (no trades)", value=False)
-    geometry_trades = st.checkbox("Compare five simulated entry methods",value=True) if geometry_only else False
-    if geometry_only and geometry_trades and "geometry_trade_review" in st.session_state:
-        trades,summary=st.session_state["geometry_trade_review"]
-        st.subheader("Independent entry comparison — last completed simulation")
-        st.caption("Overlapping event-study trades, not portfolio returns. Next-open fills, 2R price target, fees and slippage included.")
-        st.dataframe(summary,hide_index=True)
-        st.download_button("Export entry summary",summary.to_csv(index=False),"geometry_entry_summary.csv","text/csv")
-        st.download_button("Export simulated trades",trades.to_csv(index=False),"geometry_entry_trades.csv","text/csv")
-
-    if geometry_only:
-        st.subheader("V10 Volume Intelligence")
-        if "geometry_review" in st.session_state:
-            if st.button("Run V10 volume analysis",key="run_volume_separate"):
-                try:
-                    from local_geometry_entries import compare_volume
-                    found,frame=st.session_state["geometry_review"]
-                    with st.spinner("V10: comparing relative volume thresholds"):
-                        volume_report,volume_trades=compare_volume(frame,found)
-                    st.session_state["geometry_volume_review"]=(volume_report,volume_trades)
-                    output=Path.home()/".btc_backtesting"/"geometry_reports"
-                    output.mkdir(parents=True,exist_ok=True)
-                    volume_report.to_csv(output/"geometry_volume_comparison.csv",index=False)
-                    volume_trades.to_csv(output/"geometry_volume_trades.csv",index=False)
-                    st.success(f"V10 reports saved to {output}")
-                except Exception as exc:
-                    st.error("V10 execution failed. See the error below.")
-                    st.exception(exc)
-        else:
-            st.info("Run pattern testing first to prepare candles and formations.")
-        if "geometry_volume_review" in st.session_state:
-            volume_report,volume_trades=st.session_state["geometry_volume_review"]
-            st.caption("Last completed V10 run; threshold 0 is volume OFF on eligible signals.")
-            st.dataframe(volume_report,hide_index=True)
-            st.download_button("Export V10 volume comparison",volume_report.to_csv(index=False),"geometry_volume_comparison.csv","text/csv",key="volume_persistent")
-            st.download_button("Export V10 individual trades",volume_trades.to_csv(index=False),"geometry_volume_trades.csv","text/csv",key="volume_trades_persistent")
-            if st.button("Run V11 market structure analysis",key="run_structure"):
-                try:
-                    from local_geometry_entries import compare_structure
-                    found,frame=st.session_state["geometry_review"]
-                    with st.spinner("V11: evaluating market regimes"):
-                        structure_report,structure_trades=compare_structure(frame,volume_trades)
-                    output=Path.home()/".btc_backtesting"/"geometry_reports"
-                    output.mkdir(parents=True,exist_ok=True)
-                    structure_report.to_csv(output/"geometry_structure_comparison.csv",index=False)
-                    structure_trades.to_csv(output/"geometry_structure_trades.csv",index=False)
-                    st.session_state["geometry_structure_review"]=(structure_report,structure_trades)
-                except Exception as exc:
-                    st.exception(exc)
-            if "geometry_structure_review" in st.session_state:
-                structure_report,structure_trades=st.session_state["geometry_structure_review"]
-                st.subheader("V11 market structure results — last completed run")
-                st.dataframe(structure_report,hide_index=True)
-                st.download_button("Export structure comparison",structure_report.to_csv(index=False),"geometry_structure_comparison.csv","text/csv",key="structure_summary")
-                st.download_button("Export structure trades",structure_trades.to_csv(index=False),"geometry_structure_trades.csv","text/csv",key="structure_trades")
-                if st.button("Run V12 advanced structure analysis",key="run_advanced_structure"):
-                    try:
-                        from local_geometry_entries import advanced_structure
-                        found,frame=st.session_state["geometry_review"]
-                        with st.spinner("V12: confirmed swing analysis"):
-                            report,details=advanced_structure(frame,structure_trades)
-                        output=Path.home()/".btc_backtesting"/"geometry_reports"
-                        output.mkdir(parents=True,exist_ok=True)
-                        report.to_csv(output/"geometry_advanced_structure_comparison.csv",index=False)
-                        details.to_csv(output/"geometry_advanced_structure_trades.csv",index=False)
-                        st.session_state["geometry_advanced_review"]=(report,details)
-                    except Exception as exc:
-                        st.exception(exc)
-                if "geometry_advanced_review" in st.session_state:
-                    report,details=st.session_state["geometry_advanced_review"]
-                    st.subheader("V12 advanced structure results")
-                    st.dataframe(report,hide_index=True)
-                    st.download_button("Export V12 comparison",report.to_csv(index=False),"geometry_advanced_structure_comparison.csv","text/csv",key="advanced_summary")
-                    st.download_button("Export V12 trades",details.to_csv(index=False),"geometry_advanced_structure_trades.csv","text/csv",key="advanced_trades")
-                    st.subheader("V13 frozen strategy validation")
-                    from local_geometry_validation import freeze,validate
-                    registry_path=Path.home()/".btc_backtesting"/"geometry_reports"/"v13_frozen_registry.json"
-                    train_start=st.date_input("Training start",date(2021,1,1),key="v13_train_start")
-                    train_end=st.date_input("Training end (exclusive)",date(2022,1,1),key="v13_train_end")
-                    def utc_seconds(day):
-                        return int(pd.Timestamp(day,tz="UTC").timestamp())
-                    if st.button("Freeze qualifying training configurations",key="v13_freeze",disabled=registry_path.exists()):
-                        try:
-                            if train_end<=train_start: raise ValueError("Invalid training period")
-                            _,frame=st.session_state["geometry_review"]
-                            if frame.timestamp.min()>utc_seconds(train_start) or frame.timestamp.max()+step<utc_seconds(train_end):
-                                raise ValueError("Scan must cover the entire training period")
-                            registry=freeze(details,utc_seconds(train_start),utc_seconds(train_end))
-                            registry_path.parent.mkdir(parents=True,exist_ok=True)
-                            with registry_path.open("x",encoding="utf-8") as handle:
-                                json.dump(registry,handle,indent=2,allow_nan=False)
-                            st.success(f"Frozen {len(registry['configs'])} configurations")
-                        except Exception as exc: st.exception(exc)
-                    if registry_path.exists():
-                        registry=json.loads(registry_path.read_text(encoding="utf-8"))
-                        st.write(f"Frozen configurations: {len(registry['configs'])}")
-                        st.download_button("Download frozen registry",registry_path.read_bytes(),registry_path.name,"application/json",key="v13_registry")
-                        val_start=st.date_input("Validation start",date(2022,1,1),key="v13_val_start")
-                        val_end=st.date_input("Validation end (exclusive)",date(2026,1,1),key="v13_val_end")
-                        if st.button("Validate frozen configurations",key="v13_validate"):
-                            try:
-                                _,frame=st.session_state["geometry_review"]
-                                if frame.timestamp.min()>utc_seconds(val_start) or frame.timestamp.max()+step<utc_seconds(val_end):
-                                    raise ValueError("Run V12 over the entire validation period first")
-                                result=validate(details,registry,utc_seconds(val_start),utc_seconds(val_end))
-                                result.to_csv(registry_path.parent/"geometry_validation.csv",index=False)
-                                st.session_state["v13_validation"]=result
-                            except Exception as exc: st.exception(exc)
-                        if "v13_validation" in st.session_state:
-                            result=st.session_state["v13_validation"]
-                            st.dataframe(result,hide_index=True)
-                            st.download_button("Export validation",result.to_csv(index=False),"geometry_validation.csv","text/csv",key="v13_export")
-
-
-        else:
-            output=Path.home()/".btc_backtesting"/"geometry_reports"
-            for filename in ("geometry_volume_comparison.csv","geometry_volume_trades.csv"):
-                path=output/filename
-                if path.is_file():
-                    st.download_button("Download previous saved "+filename,path.read_bytes(),filename,"text/csv",key="saved_"+filename)
-    if geometry_only and "geometry_review" in st.session_state:
+    if page == "Run backtest":
+        select_all = st.checkbox(f"Select all {len(ids)} available configurations", value=True)
+        selected_ids = ids if select_all else st.multiselect("Configurations to run", ids, default=ids[:1])
+        if run_mode == "One configuration first" and selected_ids:
+            selected_ids = selected_ids[:1]
+        st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
+        direction = "Both"
+        compare_pa = st.checkbox("Compare PA volume ON and OFF", value=True) if any(s in PA_MODELS for s in selected_ids) else False
+        task_ids = [f"{sid}|Both" for sid in selected_ids]
+        if compare_pa:
+            task_ids += [f"{sid}|Both|NO_VOL" for sid in selected_ids if sid in PA_MODELS]
+        max_trades = int(st.number_input("Maximum completed trades per configuration", min_value=1, max_value=10000, value=250, step=1))
+        workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
+        st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
+        force_retest = st.checkbox("Force retest (new checkpoint)", value=False)
+        def request_stop():
+            event=st.session_state.get("execution_cancel")
+            if event is not None: event.set()
+        st.button("Stop execution",on_click=request_stop,key="stop_execution")
+        if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
+            st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
+    else:
+        selected_ids=[]
+    geometry_only = page == "Step 1 · Data & patterns"
+    geometry_trades = False
+    if "geometry_review" in st.session_state and not st.session_state["geometry_review"][0].empty:
         import plotly.graph_objects as go
         review, candles=st.session_state["geometry_review"]
         st.subheader("Pattern validation — last completed scan")
@@ -713,10 +602,12 @@ def main():
                 st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                 st.dataframe(found,hide_index=True)
                 st.caption("Side 0 means direction-neutral geometry; +1 bullish, -1 bearish.")
-                if not found.empty:
-                    import plotly.graph_objects as go
-                    # Persist the scan for interactive inspection on subsequent reruns.
-                    st.session_state["geometry_review"]=(found,frame)
+                for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","v13_validation"):
+                    st.session_state.pop(key,None)
+                st.session_state["geometry_review"]=(found,frame)
+                st.session_state["geometry_step"]=step
+                st.session_state["geometry_run_label"]=f"BTC · {entry_tf} · {start_date} to {end_date}"
+                st.success("Step 1 complete. Open Step 2 to research this scan.")
 
                 st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
                 if geometry_trades:

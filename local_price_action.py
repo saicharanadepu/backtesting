@@ -7,7 +7,7 @@ SCENARIOS += ("Bullish Pennant","Bearish Pennant","Ascending Triangle","Descendi
 ENTRIES=("Early","Breakout","Retest")
 MODELS={f"PA{i+1:02d}-V":(name,"Adaptive volume") for i,name in enumerate(SCENARIOS)}
 
-def detect_price_action(d, side, sid, atr_buffer=.25):
+def detect_price_action(d, side, sid, atr_buffer=.25, use_volume=True):
     out={"Direction":"Long" if side==1 else "Short","Stage":"WAIT"}
     if len(d)<50 or side not in (1,-1): return out
     name,entry=MODELS[sid]
@@ -85,13 +85,13 @@ def detect_price_action(d, side, sid, atr_buffer=.25):
         for j in range(i,k+1):
             if j>i and l.iloc[j]<low: break
             v=float(rv.iloc[j])
-            if not math.isfinite(v): continue
+            if use_volume and not math.isfinite(v): continue
             method=None
-            if j==i and v>=1.8 and c.iloc[j]-o.iloc[j]>=.5*a:
+            if j==i and (not use_volume or v>=1.8) and c.iloc[j]-o.iloc[j]>=.5*a:
                 method="Early"
-            elif breaks and j==breaks[0] and v>=1.5 and c.iloc[j]-o.iloc[j]>=.5*a:
+            elif breaks and j==breaks[0] and (not use_volume or v>=1.5) and c.iloc[j]-o.iloc[j]>=.5*a:
                 method="Breakout"
-            elif breaks and j>breaks[0] and l.iloc[j]<=level+.15*a and c.iloc[j]>level and c.iloc[j]>o.iloc[j] and v>=1.1:
+            elif breaks and j>breaks[0] and l.iloc[j]<=level+.15*a and c.iloc[j]>level and c.iloc[j]>o.iloc[j] and (not use_volume or v>=1.1):
                 method="Retest"
             if method is None: continue
             price=float(c.iloc[j]); stop=low-atr_buffer*a; risk=price-stop
@@ -100,6 +100,6 @@ def detect_price_action(d, side, sid, atr_buffer=.25):
             break
         if chosen is None or chosen[0]!=k: continue
         _,method,price,stop,risk,v=chosen
-        out.update({"Stage":"RETEST","Entry method":method,"RVOL":v,"Reason":f"{name}: {method}, RVOL={v:.2f}","Setup timestamp":int(d.timestamp.iloc[i]),"Reference entry":side*price,"Stop":side*stop,"TP2":side*(price+2*risk),"Signal UTC":str(pd.to_datetime(d.timestamp.iloc[k],unit="s",utc=True))})
+        out.update({"Stage":"RETEST","Entry method":method,"RVOL":v if math.isfinite(v) else None,"Volume filter":use_volume,"Reason":f"{name}: {method}, RVOL={v:.2f}","Setup timestamp":int(d.timestamp.iloc[i]),"Reference entry":side*price,"Stop":side*stop,"TP2":side*(price+2*risk),"Signal UTC":str(pd.to_datetime(d.timestamp.iloc[k],unit="s",utc=True))})
         return out
     return out

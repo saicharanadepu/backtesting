@@ -298,6 +298,40 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         v8["decision"]=np.where(v8.experiment=="control","CONTROL",np.where((v8.delta_net_r>0)&(v8.closed>=100),"HOLDOUT_CANDIDATE",np.where(v8.delta_net_r>0,"INSUFFICIENT_SAMPLE","RETAIN_CONTROL")))
     save("adaptive_v8_comparison",v8)
 
+    from adaptive_entry_v9 import adaptive_entries as entries_v9
+    v9_hash=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("adaptive_entry_v9.py","local_geometry_entries.py","common_pattern_confirmations.py","trade_execution_policy.py"))).hexdigest()
+    v9_rows=[]
+    for direction,mode,lookback,depth,age,bb,nearest,cap in ((1,"structure",30,.1,5,.25,False,float("inf")),(-1,"sweep",20,.05,5,0.,True,4.)):
+        for experiment in ("control","early_reclaim","trend_retest","breakout_context"):
+            check_cancel()
+            tag=f"{direction}_{experiment}"
+            ledger,audit=entries_v9(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",experiment=experiment)
+            save("adaptive_v9_"+tag+"_trades",ledger)
+            save("adaptive_v9_"+tag+"_decisions",audit)
+            scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            evidence,proposals=investigate(frame,scoped,audit,end)
+            save("adaptive_v9_"+tag+"_learning_evidence",evidence)
+            save("adaptive_v9_"+tag+"_learning_proposals",proposals)
+            flags=["base_ok","regime_allowed","legacy_filter_pass","method_gate_pass"]
+            if not audit.empty and "accepted" in audit:
+                rejected=audit[audit.accepted.eq(False)]
+                counts=[]
+                for (name,method),g in rejected.groupby(["pattern","method"]):
+                    for flag in flags:
+                        counts.append(dict(pattern=name,method=method,gate=flag,rejected=int(g[flag].eq(False).sum()),total_rejected=len(g)))
+                save("adaptive_v9_"+tag+"_rejection_counts",pd.DataFrame(counts))
+            if not scoped.empty:
+                save("adaptive_v9_"+tag+"_method_outcomes",pd.DataFrame([dict(pattern=name,entry_method=method,**metrics(g)) for (name,method),g in scoped.groupby(["pattern","selected_method"])]))
+            batch=[]
+            for name in found.pattern.unique():
+                group=scoped if scoped.empty else scoped[scoped.pattern==name]
+                stats=dict(closed=0,wins=0,losses=0,net_r=0.) if group.empty else metrics(group)
+                batch.append(dict(pattern=name,method="Adaptive V9",side=direction,experiment=experiment,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=bb,nearest=nearest,max_risk_atr=cap if np.isfinite(cap) else "unlimited",rr=2.,policy_hash=v9_hash,qualification="EXPERIMENTAL",**stats))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V9")
+            v9_rows.extend(batch)
+    save("adaptive_v9_comparison",pd.DataFrame(v9_rows))
+
+
 
 
 

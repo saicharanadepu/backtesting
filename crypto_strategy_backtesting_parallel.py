@@ -624,11 +624,13 @@ def main():
                 save_report(folder.name,meta,list(results.values()),rows)
                 if compare_pa:
                     from local_pa_comparison import compare_volume
-                    comparison=[]
+                    comparison=[]; breakdown=[]
                     for sid in selected_ids:
                         a,b=f"{sid}|Both",f"{sid}|Both|NO_VOL"
                         if a in trades and b in trades:
                             result=compare_volume(trades[a],trades[b])
+                            if not result["breakdown"].empty:
+                                breakdown.append(result["breakdown"].assign(Strategy=sid))
                             for mode in ("on","off"):
                                 comparison.append(dict(Strategy=sid,Volume=mode.upper(),**result[mode]))
                     if comparison:
@@ -637,6 +639,11 @@ def main():
                             frame=pd.DataFrame(comparison)
                             st.dataframe(frame,hide_index=True)
                             st.bar_chart(frame.pivot(index="Strategy",columns="Volume",values="estimated_net_R"))
+                            st.subheader("Provisional strategy ranking by estimated net R")
+                            st.dataframe(frame.sort_values("estimated_net_R",ascending=False),hide_index=True)
+                            if breakdown:
+                                st.subheader("Direction, regime and entry breakdown")
+                                st.dataframe(pd.concat(breakdown,ignore_index=True),hide_index=True)
                 finished=sum(x["State"] in ("Completed","Ended below target","Failed") for x in results.values())
                 bar.progress(finished/len(task_ids))
                 status.write(f'{meta["Status"]} | {finished}/{len(task_ids)} configurations finished | {len(rows)} recorded trades')

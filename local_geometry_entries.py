@@ -137,10 +137,10 @@ def compare_structure(candles, trades):
             reports.append(report)
     return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),trades)
 
-def advanced_structure(candles,trades,pivot=3):
+def swing_structure_context(candles,pivot=3):
     """Confirmed pivots only; BOS/CHoCH are close-crossing proxies."""
     h,l,c=(candles[x].to_numpy(float) for x in ("high","low","close"))
-    highs=[]; lows=[]; labels=[]; events=[]; scenarios=[]
+    highs=[]; lows=[]; labels=[]; events=[]; scenarios=[]; high_levels=[]; low_levels=[]
     for i in range(len(c)):
         j=i-pivot
         if j>=pivot:
@@ -158,8 +158,13 @@ def advanced_structure(candles,trades,pivot=3):
         elif i and lows and c[i]<lows[-1][1]<=c[i-1]:
             event="BEAR_CHOCH" if prior=="BULL" else "BEAR_BOS" if prior=="BEAR" else "DOWN_BREAK"
         scenario=event if event!="NONE" else "BULL_PULLBACK" if state=="BULL" and i and c[i]<c[i-1] else "BEAR_PULLBACK" if state=="BEAR" and i and c[i]>c[i-1] else state
+        high_levels.append(highs[-1][1] if highs else np.nan); low_levels.append(lows[-1][1] if lows else np.nan)
         labels.append(state); events.append(event); scenarios.append(scenario)
-    lookup=pd.DataFrame({"swing_structure":labels,"structure_event":events,"structure_scenario":scenarios},index=candles.timestamp.to_numpy())
+    lookup=pd.DataFrame({"swing_structure":labels,"structure_event":events,"structure_scenario":scenarios,"swing_high":high_levels,"swing_low":low_levels},index=candles.timestamp.to_numpy())
+    return lookup
+
+def advanced_structure(candles,trades,pivot=3):
+    lookup=swing_structure_context(candles,pivot)[["swing_structure","structure_event","structure_scenario"]]
     out=trades.copy()
     for col in lookup: out[col]=out.signal_at.map(lookup[col]).fillna("UNKNOWN")
     reports=[]

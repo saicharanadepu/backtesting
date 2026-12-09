@@ -227,6 +227,7 @@ def main():
     [data-testid="stExpander"] details {border-color: #8493A5;}
     [data-baseweb="input"], [data-baseweb="select"] > div {border-color: #8493A5 !important;}
     [data-testid="stMetricValue"] {font-weight: 600;}
+    [data-testid="stDataFrame"] {border: 1px solid #8493A5; border-radius: 8px; overflow: hidden;}
     </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
@@ -240,7 +241,11 @@ def main():
     st.divider()
     if page in ("Step 2 · Strategy research","Step 3 · Validation"):
         from geometry_workflow_ui import research_page,validation_page
-        (research_page if page.startswith("Step 2") else validation_page)()
+        if page.startswith("Step 2"):
+            research_page()
+        else:
+            report_tab=st.radio("Results view",["Research reports","Strategy validation"],horizontal=True,key="results_view")
+            (research_page if report_tab=="Research reports" else validation_page)()
         return
     if page == "Patterns & Learning":
         from pattern_learning_ui import render

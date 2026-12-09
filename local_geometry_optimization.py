@@ -47,13 +47,12 @@ def confirmation_features(frame):
     return pd.DataFrame({"rvol":rv.to_numpy(),"rsi":rsi.to_numpy(),"body_atr":((c-frame.open)/atr.replace(0,np.nan)).to_numpy()},index=frame.timestamp.to_numpy())
 
 def filter_confirmations(trades,features,volume=0,momentum="OFF",body=0):
-    x=trades.copy()
-    for col in features: x[col]=x.signal_at.map(features[col])
+    x=trades if all(col in trades.columns for col in features) else trades.assign(**{col:trades.signal_at.map(features[col]) for col in features})
     keep=pd.Series(True,index=x.index)
     if volume: keep &= x.rvol>=volume
     if momentum=="RSI": keep &= ((x.side==1)&(x.rsi>=55))|((x.side==-1)&(x.rsi<=45))
     if body: keep &= x.body_atr*x.side>=body
-    return x[keep]
+    return x.loc[keep]
 
 def adaptive_candidates(candles,formations,report,start,end,progress=None):
     if report.empty: return pd.DataFrame()
@@ -72,6 +71,7 @@ def adaptive_candidates(candles,formations,report,start,end,progress=None):
         if progress: progress(i,len(groups))
         trades=simulate_entries(frame,found,buffer=float(buffer),nearest=bool(nearest),rr=float(rr))
         trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
+        trades=trades.assign(**{col:trades.signal_at.map(features[col]) for col in features})
         grouped=trades.groupby(keys)
         for cfg in configs.to_dict("records"):
             try: g=grouped.get_group(tuple(cfg[k] for k in keys))

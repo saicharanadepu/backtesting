@@ -545,6 +545,45 @@ def main():
                     st.dataframe(report,hide_index=True)
                     st.download_button("Export V12 comparison",report.to_csv(index=False),"geometry_advanced_structure_comparison.csv","text/csv",key="advanced_summary")
                     st.download_button("Export V12 trades",details.to_csv(index=False),"geometry_advanced_structure_trades.csv","text/csv",key="advanced_trades")
+                    st.subheader("V13 frozen strategy validation")
+                    from local_geometry_validation import freeze,validate
+                    registry_path=Path.home()/".btc_backtesting"/"geometry_reports"/"v13_frozen_registry.json"
+                    train_start=st.date_input("Training start",date(2021,1,1),key="v13_train_start")
+                    train_end=st.date_input("Training end (exclusive)",date(2022,1,1),key="v13_train_end")
+                    def utc_seconds(day):
+                        return int(pd.Timestamp(day,tz="UTC").timestamp())
+                    if st.button("Freeze qualifying training configurations",key="v13_freeze",disabled=registry_path.exists()):
+                        try:
+                            if train_end<=train_start: raise ValueError("Invalid training period")
+                            _,frame=st.session_state["geometry_review"]
+                            if frame.timestamp.min()>utc_seconds(train_start) or frame.timestamp.max()+step<utc_seconds(train_end):
+                                raise ValueError("Scan must cover the entire training period")
+                            registry=freeze(details,utc_seconds(train_start),utc_seconds(train_end))
+                            registry_path.parent.mkdir(parents=True,exist_ok=True)
+                            with registry_path.open("x",encoding="utf-8") as handle:
+                                json.dump(registry,handle,indent=2,allow_nan=False)
+                            st.success(f"Frozen {len(registry['configs'])} configurations")
+                        except Exception as exc: st.exception(exc)
+                    if registry_path.exists():
+                        registry=json.loads(registry_path.read_text(encoding="utf-8"))
+                        st.write(f"Frozen configurations: {len(registry['configs'])}")
+                        st.download_button("Download frozen registry",registry_path.read_bytes(),registry_path.name,"application/json",key="v13_registry")
+                        val_start=st.date_input("Validation start",date(2022,1,1),key="v13_val_start")
+                        val_end=st.date_input("Validation end (exclusive)",date(2026,1,1),key="v13_val_end")
+                        if st.button("Validate frozen configurations",key="v13_validate"):
+                            try:
+                                _,frame=st.session_state["geometry_review"]
+                                if frame.timestamp.min()>utc_seconds(val_start) or frame.timestamp.max()+step<utc_seconds(val_end):
+                                    raise ValueError("Run V12 over the entire validation period first")
+                                result=validate(details,registry,utc_seconds(val_start),utc_seconds(val_end))
+                                result.to_csv(registry_path.parent/"geometry_validation.csv",index=False)
+                                st.session_state["v13_validation"]=result
+                            except Exception as exc: st.exception(exc)
+                        if "v13_validation" in st.session_state:
+                            result=st.session_state["v13_validation"]
+                            st.dataframe(result,hide_index=True)
+                            st.download_button("Export validation",result.to_csv(index=False),"geometry_validation.csv","text/csv",key="v13_export")
+
 
         else:
             output=Path.home()/".btc_backtesting"/"geometry_reports"

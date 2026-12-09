@@ -105,7 +105,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         def adaptive_update(n,total):
             check_cancel()
             adaptive_progress.progress(n/max(1,total))
-        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache)
+        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         st.caption(f"Simulation cache: {simulation_cache.hits} reused, {simulation_cache.misses} calculated; {simulation_cache.bytes/1024**2:.1f} MiB retained")
         del simulation_cache
         adaptive["timeframe"]=tf

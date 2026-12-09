@@ -329,7 +329,28 @@ def main():
         return int(frame.timestamp.iloc[0]), int(frame.timestamp.iloc[-1]), int((frame.timestamp.diff()>60).sum())
     try:
         keys = tuple((str(p),p.stat().st_size,p.stat().st_mtime_ns) for p in selected_files)
-        first,last,gaps = inspect_coverage(keys)
+        coverage_dir = settings.parent / "coverage"
+        coverage_dir.mkdir(parents=True, exist_ok=True)
+        coverage_key = hashlib.sha256(repr(("coverage-v1", keys)).encode()).hexdigest()
+        coverage_file = coverage_dir / (coverage_key + ".json")
+        cached = None
+        if not rebuild_cache:
+            try:
+                cached = json.loads(coverage_file.read_text())
+                if not isinstance(cached, list) or len(cached) != 3 or not all(isinstance(v, int) for v in cached): cached = None
+            except (OSError, ValueError): pass
+        if cached is None:
+            first,last,gaps = inspect_coverage(keys)
+            with tempfile.NamedTemporaryFile(mode="w", dir=coverage_dir, delete=False) as f:
+                temp_path = Path(f.name)
+                json.dump([first,last,gaps], f)
+            try:
+                os.replace(temp_path, coverage_file)
+            finally:
+                temp_path.unlink(missing_ok=True)
+        else:
+            first,last,gaps = cached
+            st.caption("Historical coverage restored from disk cache.")
     except Exception as exc:
         st.error(f"Unable to inspect candle coverage: {exc}")
         return

@@ -199,7 +199,56 @@ def research_page():
                 st.dataframe(combined.groupby(["timeframe","qualification"]).size().reset_index(name="configurations"),hide_index=True)
                 st.download_button("Export timeframe comparison",combined.to_csv(index=False),"geometry_timeframe_comparison.csv")
 
+def render_research_dashboard():
+    st.subheader("Research performance")
+    root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"
+    runs=sorted([p for p in root.iterdir() if p.is_dir()],key=lambda p:p.stat().st_mtime,reverse=True) if root.exists() else []
+    if not runs:
+        st.info("No saved research runs yet.")
+        return
+    run=st.selectbox("Saved research run",runs,format_func=lambda p:p.name[-24:]+" · "+p.name[:12],key="research_saved_run")
+    folders=sorted(p for p in run.iterdir() if p.is_dir())
+    if not folders: return
+    folder=st.selectbox("Report timeframe",folders,format_func=lambda p:p.name,key="research_saved_tf")
+    def load(prefix):
+        path=folder/(prefix+"_"+folder.name+".csv")
+        try: return pd.read_csv(path)
+        except (OSError,pd.errors.EmptyDataError,pd.errors.ParserError): return pd.DataFrame()
+    training=load("geometry_adaptive")
+    holdout=load("adaptive_holdout")
+    final=load("adaptive_final_evaluation")
+    capital=load("adaptive_capital")
+    for label,data,column in (("Training",training,"qualification"),("2022–2025 validation",holdout,"status"),("2026 evaluation",final,"status")):
+        if data.empty or column not in data: continue
+        st.markdown("**"+label+"**")
+        counts=data[column].value_counts()
+        cols=st.columns(3)
+        cols[0].metric("Configurations",len(data))
+        cols[1].metric("Passed",int(counts.get("PASS",0)+counts.get("TRAINING_PASS",0)))
+        cols[2].metric("Not qualified",len(data)-int(counts.get("PASS",0)+counts.get("TRAINING_PASS",0)))
+        st.bar_chart(counts)
+        if {"pattern","side","net_r"}.issubset(data.columns):
+            display=data.copy()
+            display["Direction"]=display.side.map({1:"BUY",-1:"SELL"}).fillna("Neutral")
+            st.caption("Independent configuration results; overlapping trades mean totals are not portfolio returns.")
+            st.dataframe(display.groupby("Direction").agg(configurations=("net_r","size"),median_net_r=("net_r","median")),hide_index=False)
+            st.dataframe(display.sort_values("net_r",ascending=False),hide_index=True)
+        st.download_button("Export "+label,data.to_csv(index=False),label.replace(" ","_")+".csv",key="saved_"+column+label)
+    if not capital.empty and "balance" in capital:
+        st.subheader("Capital simulation")
+        balance=capital.balance.astype(float)
+        peak=balance.cummax().clip(lower=100.)
+        dd=((peak-balance)/peak).max()*100
+        cols=st.columns(3)
+        cols[0].metric("Ending balance",f"${balance.iloc[-1]:,.2f}")
+        cols[1].metric("Net P&L",f"${balance.iloc[-1]-100:,.2f}")
+        cols[2].metric("Realized drawdown",f"{dd:.2f}%")
+        st.line_chart(pd.DataFrame({"Balance":np.r_[100.,balance.to_numpy()]}))
+        st.download_button("Export capital ledger",capital.to_csv(index=False),"capital_ledger.csv",key="saved_capital_ledger")
+    st.caption("Saved files may include partial runs. Historical qualification is not live-trading approval.")
+
 def validation_page():
+    render_research_dashboard()
     for key,label in (("adaptive_holdout","Adaptive holdout 2022–2025"),("adaptive_final","Adaptive 2026 evaluation"),("adaptive_shortlist","Pre-2026 shortlist"),("adaptive_capital","Capital simulation")):
         if key in st.session_state:
             with st.expander(label):

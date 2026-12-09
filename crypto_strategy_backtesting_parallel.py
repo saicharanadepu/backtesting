@@ -472,7 +472,7 @@ def main():
     if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
         st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
     geometry_only = st.checkbox("Pattern geometry testing only (no trades)", value=False)
-    geometry_trades = st.checkbox("Compare five simulated entry methods",value=False) if geometry_only else False
+    geometry_trades = st.checkbox("Compare five simulated entry methods",value=True) if geometry_only else False
     if geometry_only and geometry_trades and "geometry_trade_review" in st.session_state:
         trades,summary=st.session_state["geometry_trade_review"]
         st.subheader("Independent entry comparison — last completed simulation")
@@ -615,6 +615,16 @@ def main():
                         trades=simulate_entries(frame,found)
                         summary=summarize_entries(trades)
                     st.session_state["geometry_trade_review"]=(trades,summary)
+                    st.subheader("Simulated entry results")
+                    st.dataframe(summary,hide_index=True)
+                    st.download_button("Download entry summary",summary.to_csv(index=False),"geometry_entry_summary.csv","text/csv",key="geometry_summary_immediate")
+                    st.download_button("Download individual trades",trades.to_csv(index=False),"geometry_entry_trades.csv","text/csv",key="geometry_trades_immediate")
+                    output=Path.home()/".btc_backtesting"/"geometry_reports"
+                    output.mkdir(parents=True,exist_ok=True)
+                    trades.to_csv(output/"geometry_entry_trades.csv",index=False)
+                    summary.to_csv(output/"geometry_entry_summary.csv",index=False)
+                    st.success(f"Both trade reports saved to {output}")
+
 
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()

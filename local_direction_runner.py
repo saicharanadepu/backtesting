@@ -37,6 +37,8 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         raise ValueError("Invalid batch settings")
     if direction not in ("Both","BUY","SELL"): raise ValueError("Unsupported direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
+    if model in PA_MODELS and (timeframe!="15M" or variant or liquidity or confirmation_frames):
+        raise ValueError("Phase One PA requires standalone 15M execution without additional filters")
     step=FRAMES[timeframe]
     confirmation_frames=tuple(sorted(set(confirmation_frames),key=lambda k: FRAMES.get(k,0)))
     if any(k not in FRAMES or FRAMES[k]<=step for k in confirmation_frames):
@@ -143,6 +145,8 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         if signal_cache is not None:
                             signal_cache[cache_key]=out
                     if "Reference entry" not in out: continue
+                    setup_id = f"{model}:{side}:{out.get('Setup timestamp')}" if model in PA_MODELS and out.get("Setup timestamp") is not None else None
+                    if setup_id and setup_id in state.get("seen_setups",[]): continue
                     if confirmation_frames:
                         if biases is None: biases={k:structure_bias(v) for k,v in closed.items()}
                         if alignment(timeframe,out["Direction"],{k:biases[k] for k in confirmation_frames})!="HTF aligned": continue
@@ -170,6 +174,11 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         candidate.update(version="liquidity-v1",reference_entry=plan["entry"],stop=plan["stop"],atr=plan["atr"],target_pools=plan["targets"])
                         for k,target in enumerate(plan["targets"],1):
                             candidate[f"tp{k}_price"]=target["price"]
+                    if setup_id:
+                        candidate["setup_id"]=setup_id
+                        candidate["entry_method"]=out.get("Entry method")
+                        candidate["rvol"]=out.get("RVOL")
+                        state.setdefault("seen_setups",[]).append(setup_id)
                     state["active"]=candidate
                     break
             # Persist each processed candle, including newly opened or updated positions.

@@ -525,11 +525,11 @@ def main():
     geometry_only = page == "Step 1 · Data & patterns"
     if geometry_only:
         pattern_names=list(dict.fromkeys(v[0] for v in PA_MODELS.values()))
-        selected_pattern=st.selectbox("Pattern to research",pattern_names,key="selected_research_pattern")
+        selected_pattern=st.selectbox("Pattern to research",pattern_names,format_func=lambda p:f"{pattern_names.index(p)+1:02d} / 39 · {p}",key="selected_research_pattern")
         st.caption("Research one pattern at a time. Both directions and all applicable entry methods are evaluated.")
     else:
         selected_pattern=None
-    geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=[entry_tf],key="geometry_frames_selector") if geometry_only else [entry_tf]
+    geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=["1M","5M","15M","30M","1H","4H","1D"],key="geometry_frames_selector") if geometry_only else [entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
     if geometry_only:
         def request_geometry_stop():
@@ -669,6 +669,7 @@ def main():
                 st.session_state.pop("report_bundle",None)
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
+                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
                 stop_file.unlink(missing_ok=True)
                 st.session_state["geometry_stop_path"]=str(stop_file)
                 st.session_state["geometry_stop_requested"]=False
@@ -721,7 +722,7 @@ def main():
                     st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                     if not found.empty:
                         report_dir.mkdir(parents=True,exist_ok=True)
-                        run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel)
+                        run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel,pattern=selected_pattern)
                         outcomes.append(dict(timeframe=tf,formations=len(found),status="Completed"))
                     else:
                         outcomes.append(dict(timeframe=tf,formations=0,status="No formations"))

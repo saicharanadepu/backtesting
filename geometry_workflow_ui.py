@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 def run_pipeline(found,frame,step,start,end,tf):
+    st.session_state.pop("geometry_diagnostics",None)
     from local_geometry_entries import simulate_entries,summarize_entries,compare_risk,compare_volume,compare_structure,advanced_structure
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
@@ -56,6 +57,13 @@ def run_pipeline(found,frame,step,start,end,tf):
                 result=validate(details,registry,lo,hi)
                 save("geometry_validation_"+label,result)
                 st.session_state["v13_validation_"+label]=result
+    status.write("V14–V15 · Pattern audit and trade diagnostics")
+    from local_pattern_diagnostics import audit_patterns,diagnose_trades
+    audit=audit_patterns(found)
+    diagnostics=diagnose_trades(frame,details[details.stop_version=="V8"])
+    save("geometry_pattern_audit",audit)
+    save("geometry_trade_diagnostics",diagnostics)
+    st.session_state["geometry_diagnostics"]=(audit,diagnostics)
     stage(6,"Research complete. Open Step 2 or Step 3 to review results.")
 
 def research_page():
@@ -74,6 +82,15 @@ def research_page():
             st.dataframe(frames[1] if key=="geometry_trade_review" else frames[0],hide_index=True)
             for name,df in zip(names,frames):
                 st.download_button("Export "+name,df.to_csv(index=False),name+".csv",key=name)
+
+    if "geometry_diagnostics" in st.session_state:
+        audit,diagnostics=st.session_state["geometry_diagnostics"]
+        with st.expander("V14–V15 · Pattern audit and RCA"):
+            st.dataframe(audit,hide_index=True)
+            if not diagnostics.empty:
+                st.dataframe(diagnostics.groupby(["pattern","diagnostic_flags"]).size().reset_index(name="records"),hide_index=True)
+            st.download_button("Export pattern audit",audit.to_csv(index=False),"geometry_pattern_audit.csv")
+            st.download_button("Export trade diagnostics",diagnostics.to_csv(index=False),"geometry_trade_diagnostics.csv")
 
 def validation_page():
     st.header("Step 3 · Strategy validation")

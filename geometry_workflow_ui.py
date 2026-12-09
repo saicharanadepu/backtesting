@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-def run_pipeline(found,frame,step,start,end,tf):
+def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lambda: None):
     st.session_state.pop("geometry_diagnostics",None)
     st.session_state.pop("geometry_optimization",None)
     st.session_state.pop("geometry_adaptive",None)
@@ -19,13 +19,16 @@ def run_pipeline(found,frame,step,start,end,tf):
     output.mkdir(parents=True,exist_ok=True)
     if frame.empty or frame.timestamp.min()>start or frame.timestamp.max()+step<end:
         raise ValueError("Incomplete candle coverage for selected period")
+    reports=Path(report_dir) if report_dir is not None else output
+    reports.mkdir(parents=True,exist_ok=True)
     progress=st.progress(0)
     status=st.empty()
     def stage(n,label):
+        check_cancel()
         progress.progress(n/9)
         status.write(label)
     def save(name,df):
-        target=output/(name+".csv") if name.endswith("_"+tf) else output/(name+"_"+tf+".csv")
+        target=reports/(name+".csv") if name.endswith("_"+tf) else reports/(name+"_"+tf+".csv")
         temp=target.with_name(target.name+"."+uuid.uuid4().hex+".tmp")
         try:
             df.to_csv(temp,index=False)
@@ -82,6 +85,7 @@ def run_pipeline(found,frame,step,start,end,tf):
         from local_geometry_optimization import optimize
         opt_progress=st.progress(0)
         def opt_update(done,total):
+            check_cancel()
             opt_progress.progress(done/total)
         optimization=optimize(frame,found,a,b,opt_update)
         save("geometry_training_optimization",optimization)
@@ -89,7 +93,10 @@ def run_pipeline(found,frame,step,start,end,tf):
         stage(8,"V20–V22 · Confirmation and adaptive research")
         from local_geometry_optimization import adaptive_candidates
         adaptive_progress=st.progress(0)
-        adaptive=adaptive_candidates(frame,found,optimization,a,b,lambda n,total:adaptive_progress.progress(n/max(1,total)))
+        def adaptive_update(n,total):
+            check_cancel()
+            adaptive_progress.progress(n/max(1,total))
+        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update)
         adaptive["timeframe"]=tf
         save("geometry_adaptive_"+tf,adaptive)
         st.session_state["geometry_adaptive"]=adaptive
@@ -117,11 +124,13 @@ def run_pipeline(found,frame,step,start,end,tf):
         candidates["momentum"]=candidates["momentum"].fillna("OFF")
         cutoff=ts("2026-01-01")
         if start<=b and end>=cutoff:
+            check_cancel()
             holdout,ledger=evaluate(frame,found,candidates,b,cutoff)
             save("adaptive_holdout_"+tf,holdout)
             st.session_state["adaptive_holdout"]=holdout
             passed=candidates[candidates.candidate_id.isin(holdout.loc[holdout.status=="PASS","candidate_id"])] if not holdout.empty else candidates.iloc[:0]
             if end>cutoff and not passed.empty:
+                check_cancel()
                 final,final_ledger=evaluate(frame,found,passed,cutoff,end)
                 save("adaptive_final_evaluation_"+tf,final)
                 st.session_state["adaptive_final"]=final
@@ -177,7 +186,7 @@ def research_page():
                 st.dataframe(result.sort_values("net_r",ascending=False),hide_index=True)
             st.download_button("Export adaptive candidates",result.to_csv(index=False),"geometry_adaptive.csv")
     output=Path.home()/".btc_backtesting"/"geometry_reports"
-    files=sorted(output.glob("geometry_adaptive_*.csv"))
+    files=sorted(output.glob("geometry_adaptive_*.csv")) + sorted(output.glob("runs/*/*/geometry_adaptive_*.csv"))
     if files:
         with st.expander("V21 · Saved timeframe comparison"):
             frames=[pd.read_csv(p) for p in files]

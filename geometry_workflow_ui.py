@@ -270,6 +270,7 @@ def download_all_reports():
 
 def research_page():
     from research_workspace import overview
+    from research_progress_ui import render_progress
     from research_history_ui import render_configuration_history
     from research_timeframe_ui import render_timeframe_performance
     from research_direction_ui import render_direction_performance
@@ -285,7 +286,7 @@ def research_page():
     sections={
         "Overview":{"Saved executions":overview},
         "Fine-tuning":{"Liquidity pool comparison":render_pool_comparison},
-        "Performance":{"Timeframes":render_timeframe_performance,"BUY / SELL":render_direction_performance,"Leaderboard":render_leaderboard,"Version comparison":render_improvement},
+        "Performance":{"Timeframes":render_timeframe_performance,"BUY / SELL":render_direction_performance,"Leaderboard":render_leaderboard,"Version comparison":render_improvement,"Timeframe improvements":render_progress},
         "Diagnostics":{"Failure analysis":render_failure_intelligence},
         "History":{"Configuration library":render_configuration_history,"Import historical reports":render_migration},
         "Final selection":{"Qualification":render_qualification,"Best by timeframe":render_final_selection},

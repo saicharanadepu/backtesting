@@ -8,3 +8,7 @@ primaryColor = "#16834B"
 backgroundColor = "#E2E8F0"
 secondaryBackgroundColor = "#CBD5E1"
 textColor = "#172334"
+
+borderColor = "#8493A5"
+dataframeBorderColor = "#8493A5"
+dataframeHeaderBackgroundColor = "#CBD5E1"

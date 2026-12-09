@@ -38,8 +38,8 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         raise ValueError("Invalid batch settings")
     if direction not in ("Both","BUY","SELL"): raise ValueError("Unsupported direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
-    if model in PA_MODELS and (timeframe!="15M" or variant or liquidity or confirmation_frames):
-        raise ValueError("Phase One PA requires standalone 15M execution without additional filters")
+    if model in PA_MODELS and (variant or liquidity or confirmation_frames):
+        raise ValueError("Phase One PA requires standalone execution without additional filters")
     step=FRAMES[timeframe]
     confirmation_frames=tuple(sorted(set(confirmation_frames),key=lambda k: FRAMES.get(k,0)))
     if any(k not in FRAMES or FRAMES[k]<=step for k in confirmation_frames):

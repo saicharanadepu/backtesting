@@ -111,3 +111,28 @@ def compare_volume(candles, formations):
             report["volume_threshold"]=threshold
             reports.append(report)
     return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),pd.concat(details,ignore_index=True))
+
+def compare_structure(candles, trades):
+    """Causal regime diagnostics; no future candles or portfolio assumptions."""
+    close=candles.close.astype(float)
+    movement=close.diff().abs().rolling(20).sum()
+    efficiency=(close-close.shift(20))/movement.where(movement>0)
+    regime=pd.Series(np.select([efficiency>=.25,efficiency<=-.25],["UP","DOWN"],default="SIDEWAYS"),index=close.index)
+    regime=regime.where(efficiency.notna(),"UNKNOWN")
+    lookup=pd.Series(regime.to_numpy(),index=candles.timestamp)
+    trades=trades.copy()
+    trades["regime"]=trades.signal_at.map(lookup).fillna("UNKNOWN")
+    trades["alignment"]=np.select([trades.regime=="UNKNOWN",trades.regime=="SIDEWAYS",((trades.regime=="UP")&(trades.side==1))|((trades.regime=="DOWN")&(trades.side==-1))],["UNKNOWN","RANGE","ALIGNED"],default="COUNTERTREND")
+    reports=[]
+    for (version,buffer,cap,market),g in trades.groupby(["stop_version","buffer_atr","max_risk_atr","regime"]):
+        for threshold in (0,1,1.2,1.5,2):
+            subset=g[g.rvol.notna() & (g.rvol>=threshold)]
+            report=summarize_entries(subset)
+            if report.empty: continue
+            report["stop_version"]=version
+            report["buffer_atr"]=buffer
+            report["max_risk_atr"]=cap
+            report["regime"]=market
+            report["volume_threshold"]=threshold
+            reports.append(report)
+    return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),trades)

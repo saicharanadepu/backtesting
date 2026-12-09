@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from local_geometry_entries import simulate_entries
 
-def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None):
+def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None):
     if "volume" not in frame: raise ValueError("Volume required")
     t=frame.timestamp.to_numpy()
     o,h,l,c,v=(frame[k].to_numpy(float) for k in ("open","high","low","close","volume"))
@@ -56,14 +56,26 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
                 aligned=(regime=="uptrend" and side==1) or (regime=="downtrend" and side==-1)
                 allowed=(aligned and method=="Strong Breakout") or (regime=="sideways" and method=="Strong Retest") or (aligned and method=="Early" and rejection>=.85 and rv>=1.5)
                 accepted=accepted and allowed
-            decisions.append(dict(regime=regime,pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"))
+            ledger=groups.get((str(formation_id),method,ts,side))
+            reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"
+            if accepted and (ledger is None or ledger.empty):
+                accepted=False
+                reason="No executable candidate: structure or risk constraint"
+            decisions.append(dict(formation_id=formation_id,regime=regime,pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"))
             if not accepted: continue
             ledger=groups.get((str(formation_id),method,ts,side))
             if ledger is None or ledger.empty: continue
             ledger=ledger.copy()
+            ledger["formation_id"]=formation_id
             ledger["pattern"]=f["pattern"]
             ledger["selected_method"]=method
             ledger["method"]="Adaptive V2" if regime_policy else "Adaptive"
             ledgers.append(ledger)
             break
-    return (pd.concat(ledgers,ignore_index=True) if ledgers else pd.DataFrame(),pd.DataFrame(decisions))
+    trades=pd.concat(ledgers,ignore_index=True) if ledgers else pd.DataFrame()
+    if execution_policy:
+        from trade_execution_policy import enforce
+        trades,audit=enforce(trades)
+        if not audit.empty:
+            decisions.extend(audit.to_dict("records"))
+    return trades,pd.DataFrame(decisions)

@@ -62,7 +62,18 @@ def overview():
     stage=c.selectbox("Stage",["All"]+sorted(d.stage.dropna().unique()),key="rw_stage")
     for k,v in (("timeframe",tf),("direction",side),("stage",stage)):
         if v!="All": d=d[d[k]==v]
-    st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
+    st.subheader("Best configurations by timeframe")
+    minimum=st.number_input("Minimum closed trades",min_value=1,value=100,step=10,key="rw_min_closed")
+    eligible=d[(d.closed.fillna(0)>=minimum)&d.net_r.notna()].copy()
+    if not eligible.empty:
+        eligible=eligible.sort_values(["net_r","win_pct"],ascending=False).drop_duplicates(["timeframe","direction"])
+        eligible["status"]=eligible.net_r.map(lambda v:"Profitable in sample" if v>0 else "Not profitable")
+        st.dataframe(eligible[["timeframe","direction","win_pct","loss_pct","closed","net_r","profit_factor","status"]].round(2),hide_index=True)
+        st.caption("Ranked by net R within the selected filters. Training results are not independently validated.")
+    else:
+        st.info("No configurations meet the minimum trade count.")
+    with st.expander("All individual configuration results"):
+        st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
     if d.empty: return
     lookup={r["id"]:r for r in completed}
     chosen=st.selectbox("Inspect saved execution",d.execution.tolist(),format_func=lambda k: f'{lookup[k]["timeframe"]} | {lookup[k]["side"]} | {lookup[k]["version"]} | {k[:8]}',key="rw_execution")

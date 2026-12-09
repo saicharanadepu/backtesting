@@ -185,6 +185,26 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V4")
         trail_rows.extend(batch)
     save("adaptive_v4_trailing_comparison",pd.DataFrame(trail_rows))
+    from adaptive_entry_v5 import adaptive_entries as entries_v5
+    v5_hash=hashlib.sha256(Path(__file__).with_name("adaptive_entry_v5.py").read_bytes()).hexdigest()
+    v5_rows=[]
+    for mode in ("control","sweep","displacement","volume","structure","combined"):
+        check_cancel()
+        ledger,audit=entries_v5(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start)
+        save("adaptive_v5_"+mode+"_trades",ledger)
+        save("adaptive_v5_"+mode+"_decisions",audit)
+        batch=[]
+        if not ledger.empty:
+            scoped=ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            for (name,side),group in scoped.groupby(["pattern","side"]):
+                batch.append(dict(pattern=name,method="Adaptive V5",side=int(side),filter_mode=mode,rr=2.,buffer_atr=.25,policy_hash=v5_hash,qualification="EXPERIMENTAL",**metrics(group)))
+            detail,summary=diagnose(scoped)
+            save("adaptive_v5_"+mode+"_failure_details",detail)
+            save("adaptive_v5_"+mode+"_failure_summary",summary)
+        capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V5")
+        v5_rows.extend(batch)
+    save("adaptive_v5_entry_comparison",pd.DataFrame(v5_rows))
+
 
     adaptive_cache.clear()
 

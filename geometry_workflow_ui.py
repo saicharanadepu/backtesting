@@ -145,12 +145,20 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             check_cancel()
             holdout,ledger=evaluate(frame,found,candidates,b,cutoff)
             save("adaptive_holdout_"+tf,holdout)
+            from research_qualification import capture_validation
+            from research_capture import frame_digest
+            import hashlib
+            engine_files=("local_geometry_optimization.py","local_geometry_entries.py","local_geometry_validation.py","local_pattern_geometry.py")
+            evaluation_engine=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in engine_files)).hexdigest()
+            evaluation_scope=dict(dataset_hash=frame_digest(frame,found),start=b,end=cutoff,engine_version=evaluation_engine,asset="BTC")
+            capture_validation(holdout,tf,evaluation_scope,"holdout")
             st.session_state["adaptive_holdout"]=holdout
             passed=candidates[candidates.candidate_id.isin(holdout.loc[holdout.status=="PASS","candidate_id"])] if not holdout.empty else candidates.iloc[:0]
             if end>cutoff and not passed.empty:
                 check_cancel()
                 final,final_ledger=evaluate(frame,found,passed,cutoff,end)
                 save("adaptive_final_evaluation_"+tf,final)
+                capture_validation(final,tf,dict(evaluation_scope,start=cutoff,end=end),"final")
                 st.session_state["adaptive_final"]=final
                 # Simulate all pre-2026 shortlisted candidates, regardless of final outcome.
                 st.session_state["adaptive_shortlist"]=passed
@@ -293,6 +301,10 @@ def research_page():
     with st.expander("Centralized download center",expanded=False):
         if st.checkbox("Load download center",key="load_research_download"):
             render_download_center()
+    from research_qualification import render_qualification
+    with st.expander("Validation and qualification",expanded=False):
+        if st.checkbox("Load qualification evidence",key="load_research_qualification"):
+            render_qualification()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

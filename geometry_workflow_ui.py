@@ -331,6 +331,33 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             v9_rows.extend(batch)
     save("adaptive_v9_comparison",pd.DataFrame(v9_rows))
 
+    from adaptive_entry_v10 import adaptive_entries as entries_v10
+    from entry_quality_v10 import outcome_features,decision
+    v10_hash=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("adaptive_entry_v10.py","entry_quality_v10.py","local_geometry_entries.py","common_pattern_confirmations.py","trade_execution_policy.py"))).hexdigest()
+    v10_rows=[]
+    for direction,mode,lookback,depth,age,bb,nearest,cap in ((1,"structure",30,.1,5,.25,False,float("inf")),(-1,"sweep",20,.05,5,0.,True,4.)):
+        controls={}
+        for family,rule in [(None,"none")]+[(f,q) for f in ("early","breakout","retest") for q in ("none","reclaim","acceleration","risk","room")]:
+            check_cancel()
+            tag=f"{direction}_{family or 'control'}_{rule}"
+            ledger,audit=entries_v10(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
+            save("adaptive_v10_"+tag+"_trades",ledger)
+            save("adaptive_v10_"+tag+"_decisions",audit)
+            scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            save("adaptive_v10_"+tag+"_outcome_features",outcome_features(scoped))
+            batch=[]
+            for name in found.pattern.unique():
+                group=scoped if scoped.empty else scoped[scoped.pattern==name]
+                stats=dict(closed=0,wins=0,losses=0,net_r=0.,drawdown_r=0.,profit_factor=0.) if group.empty else metrics(group)
+                if family is None: controls[name]=stats
+                baseline=controls[name]
+                qualification="CONTROL" if family is None else decision(stats,baseline)
+                batch.append(dict(pattern=name,method="Adaptive V10",side=direction,quality_family=family or "control",quality_rule=rule,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=bb,nearest=nearest,max_risk_atr=cap if np.isfinite(cap) else "unlimited",rr=2.,policy_hash=v10_hash,qualification=qualification,**stats))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V10")
+            v10_rows.extend(batch)
+    save("adaptive_v10_comparison",pd.DataFrame(v10_rows))
+
+
 
 
 

@@ -93,29 +93,68 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
 
     # Bounded training-only sweep. No automatic promotion to validated strategy.
     from itertools import product
+    checkpoint_dir=output/"adaptive_checkpoints"
+    checkpoint_dir.mkdir(parents=True,exist_ok=True)
+    checkpoint_code=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    def checkpoint_path(version,settings):
+        identity=dict(scope=baseline_scope,timeframe=tf,policy=adaptive_hash,workflow=checkpoint_code,version=version,settings=settings)
+        return checkpoint_dir/(hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()+".json")
+    def read_batch(path):
+        try:
+            payload=json.loads(path.read_text())
+            return payload["rows"] if payload.get("complete") is True and isinstance(payload.get("rows"),list) else None
+        except (OSError,ValueError,KeyError,TypeError):
+            return None
+    def write_batch(path,batch):
+        from research_capture import clean
+        rows=[{k:clean(v) for k,v in row.items()} for row in batch]
+        temp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+        try:
+            temp.write_text(json.dumps(dict(complete=True,rows=rows),allow_nan=False))
+            os.replace(temp,path)
+        finally:
+            temp.unlink(missing_ok=True)
     tuning_rows=[]
     tuning_settings=list(product((1.0,1.2,1.5),(.4,.6),(.25,.5)))
     for rv,body,mom in tuning_settings:
         check_cancel()
+        checkpoint=checkpoint_path("ADAPTIVE-ENTRY-V2-TUNING",[rv,body,mom])
+        cached=read_batch(checkpoint)
+        if cached is not None:
+            capture_training(pd.DataFrame(cached),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-TUNING")
+            tuning_rows.extend(cached)
+            continue
         tuned,_=adaptive_entries(frame,found,rvol_min=rv,body_min=body,momentum_min=mom,regime_policy=True,simulation_cache=adaptive_cache)
-        if tuned.empty: continue
+        if tuned.empty:
+            write_batch(checkpoint,[])
+            continue
         scoped=tuned[(tuned.signal_at>=start)&(tuned.exit_at<end)]
         batch=[]
         for (name,side),g in scoped.groupby(["pattern","side"]):
             batch.append(dict(pattern=name,method="Adaptive V2",side=int(side),rvol_min=rv,body_min=body,momentum_min=mom,buffer_atr=.25,rr=2.,ema_fast=20,ema_slow=50,regime_atr=.25,policy_hash=adaptive_hash,qualification="EXPERIMENTAL",**metrics(g)))
         capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-TUNING")
+        write_batch(checkpoint,batch)
         tuning_rows.extend(batch)
     save("adaptive_v2_threshold_training",pd.DataFrame(tuning_rows))
     stop_rows=[]
     for buffer,cap,nearest in product((.1,.25,.5),(2.,4.),(False,True)):
         check_cancel()
+        checkpoint=checkpoint_path("ADAPTIVE-ENTRY-V2-STOP",[buffer,cap,nearest])
+        cached=read_batch(checkpoint)
+        if cached is not None:
+            capture_training(pd.DataFrame(cached),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-STOP")
+            stop_rows.extend(cached)
+            continue
         ledger,_=adaptive_entries(frame,found,regime_policy=True,buffer=buffer,max_risk=cap,nearest=nearest,simulation_cache=adaptive_cache)
-        if ledger.empty: continue
+        if ledger.empty:
+            write_batch(checkpoint,[])
+            continue
         scoped=ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
         batch=[]
         for (name,side),g in scoped.groupby(["pattern","side"]):
             batch.append(dict(pattern=name,method="Adaptive V2",side=int(side),rvol_min=1.2,body_min=.5,momentum_min=.25,buffer_atr=buffer,max_risk_atr=cap,nearest=nearest,rr=2.,ema_fast=20,ema_slow=50,regime_atr=.25,policy_hash=adaptive_hash,qualification="EXPERIMENTAL",**metrics(g)))
         capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-STOP")
+        write_batch(checkpoint,batch)
         stop_rows.extend(batch)
     save("adaptive_v2_stop_training",pd.DataFrame(stop_rows))
     adaptive_cache.clear()

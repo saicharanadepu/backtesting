@@ -480,6 +480,7 @@ def main():
         selected_ids=[]
     geometry_only = page == "Step 1 · Data & patterns"
     geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=[entry_tf],key="geometry_frames_selector") if geometry_only else [entry_tf]
+    geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
     if geometry_only and not geometry_frames:
         st.warning("Select at least one research timeframe.")
         return
@@ -589,11 +590,26 @@ def main():
                 from local_pattern_geometry import scan_geometry
                 from geometry_workflow_ui import run_pipeline
                 import gc
+                checkpoint_root=Path.home()/".btc_backtesting"/"geometry_checkpoints"
+                checkpoint_root.mkdir(parents=True,exist_ok=True)
+                digest=hashlib.sha256(pd.util.hash_pandas_object(run_data,index=False).values.tobytes())
+                for source in sorted(Path(__file__).resolve().parent.glob("*.py")):
+                    digest.update(source.name.encode())
+                    digest.update(source.read_bytes())
+                identity=digest.hexdigest()
                 context=build_context(run_data)
                 overall=st.progress(0)
                 outcomes=[]
                 for idx,tf in enumerate(geometry_frames):
                     st.subheader("Research · "+tf)
+                    checkpoint=checkpoint_root/(f"{identity}_{start_ts}_{end_ts}_{tf}.json")
+                    if checkpoint.exists() and geometry_resume:
+                        saved=json.loads(checkpoint.read_text(encoding="utf-8"))
+                        outcomes.append(saved)
+                        st.info("Previously completed timeframe; reports remain on disk.")
+                        context.pop(tf,None)
+                        overall.progress((idx+1)/len(geometry_frames))
+                        continue
                     step=FRAMES[tf]
                     frame=context.pop(tf)
                     frame=frame[frame.timestamp+step<=end_ts].reset_index(drop=True)
@@ -624,6 +640,9 @@ def main():
                     else:
                         for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital"):
                             st.session_state.pop(key,None)
+                    temp=checkpoint.with_suffix(".tmp")
+                    temp.write_text(json.dumps(outcomes[-1]),encoding="utf-8")
+                    temp.replace(checkpoint)
                     del frame,found
                     gc.collect()
                     overall.progress((idx+1)/len(geometry_frames))

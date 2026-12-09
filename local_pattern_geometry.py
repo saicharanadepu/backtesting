@@ -218,6 +218,40 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                     level=max(H[:-1]) if sign==1 else min(L[:-1])
                     score=100*(.7*clip(sign*(C[-1]-level)/scale)+.3*clip(1-(max(H[:-1])-min(L[:-1]))/(8*scale)))
         row["geometry_score"]=None if score is None else round(float(score),2)
+    # Forward observation only; never feed these labels into detection or entry.
+    for row in unique.values():
+        p=row["swing_indices"]; i=int(np.searchsorted(t,row["detected_at"]))
+        first=min(p); last=max(p); scale=atr[i]
+        name=row["pattern"]
+        upper=float(max(h[first:last+1])); lower=float(min(l[first:last+1]))
+        method="formation range"
+        if name in ("Double Top","Triple Top","Head and Shoulders"):
+            lower=float(min(l[p[1::2]])); method="horizontal neckline"
+        elif name in ("Double Bottom","Triple Bottom","Inverse Head and Shoulders"):
+            upper=float(max(h[p[1::2]])); method="horizontal neckline"
+        row.update(boundary_upper=upper,boundary_lower=lower,boundary_method=method,
+                   breakout_at=None,breakout_side=None,retest_at=None,failure_at=None,
+                   favorable_atr=None,adverse_atr=None,observation_bars=min(50,len(c)-1-i))
+        direction=row["side"]
+        end=min(len(c),i+51)
+        for k in range(i+1,end):
+            side=1 if c[k]>upper+.1*scale and c[k-1]<=upper+.1*scale else -1 if c[k]<lower-.1*scale and c[k-1]>=lower-.1*scale else 0
+            if not side or (direction and side!=direction): continue
+            level=upper if side==1 else lower
+            row["breakout_at"]=int(t[k]); row["breakout_side"]=side
+            finish=min(len(c),k+21)
+            for j in range(k+1,finish):
+                if side*(c[j]-level)<-.25*scale:
+                    row["failure_at"]=int(t[j]); break
+                touch=l[j] if side==1 else h[j]
+                if row["retest_at"] is None and abs(touch-level)<=.3*scale and side*(c[j]-level)>=0:
+                    row["retest_at"]=int(t[j])
+            if finish>k+1:
+                row["favorable_atr"]=float(max(0,max(h[k+1:finish])-c[k] if side==1 else c[k]-min(l[k+1:finish]))/scale)
+                row["adverse_atr"]=float(max(0,c[k]-min(l[k+1:finish]) if side==1 else max(h[k+1:finish])-c[k])/scale)
+            row["followup_bars"]=finish-k-1
+            break
+        row.setdefault("followup_bars",0)
     # Rank only after the full scan: retrospective review, never a live signal.
     best={}
     for row in unique.values():
@@ -226,7 +260,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
         if key not in best or rank>best[key][0]: best[key]=(rank,row)
     for row in unique.values():
         row["representative"]=best[row["overlap_group"]][1] is row
-    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score","representative"])
+    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score","representative","boundary_upper","boundary_lower","boundary_method","breakout_at","breakout_side","retest_at","failure_at","favorable_atr","adverse_atr","observation_bars","followup_bars"])
 
 if __name__=="__main__":
     import argparse

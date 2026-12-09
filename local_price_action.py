@@ -87,8 +87,8 @@ def detect_price_action(d, side, sid, atr_buffer=.25, use_volume=True):
             v=float(rv.iloc[j])
             if use_volume and not math.isfinite(v): continue
             method=None
-            if j==i and (not use_volume or v>=1.8) and c.iloc[j]-o.iloc[j]>=.5*a:
-                method="Early"
+            if j==i and (not use_volume or v>=(1.5 if c.iloc[i]>h.iloc[i-20:i].max() or name in ("Bull Flag Continuation","Bear Flag Continuation","Accumulation Breakout","Distribution Breakdown","Support to Resistance Flip","Resistance to Support Flip","Volatility Compression and Expansion") else 1.8)) and c.iloc[j]-o.iloc[j]>=.5*a:
+                method="Breakout" if c.iloc[i]>h.iloc[i-20:i].max() or name in ("Bull Flag Continuation","Bear Flag Continuation","Accumulation Breakout","Distribution Breakdown","Support to Resistance Flip","Resistance to Support Flip","Volatility Compression and Expansion") else "Early"
             elif breaks and j==breaks[0] and (not use_volume or v>=1.5) and c.iloc[j]-o.iloc[j]>=.5*a:
                 method="Breakout"
             elif breaks and j>breaks[0] and l.iloc[j]<=level+.15*a and c.iloc[j]>level and c.iloc[j]>o.iloc[j] and (not use_volume or v>=1.1):

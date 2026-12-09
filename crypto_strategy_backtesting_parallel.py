@@ -481,6 +481,38 @@ def main():
         st.download_button("Export entry summary",summary.to_csv(index=False),"geometry_entry_summary.csv","text/csv")
         st.download_button("Export simulated trades",trades.to_csv(index=False),"geometry_entry_trades.csv","text/csv")
 
+    if geometry_only:
+        st.subheader("V10 Volume Intelligence")
+        if "geometry_review" in st.session_state:
+            if st.button("Run V10 volume analysis",key="run_volume_separate"):
+                try:
+                    from local_geometry_entries import compare_volume
+                    found,frame=st.session_state["geometry_review"]
+                    with st.spinner("V10: comparing relative volume thresholds"):
+                        volume_report,volume_trades=compare_volume(frame,found)
+                    st.session_state["geometry_volume_review"]=(volume_report,volume_trades)
+                    output=Path.home()/".btc_backtesting"/"geometry_reports"
+                    output.mkdir(parents=True,exist_ok=True)
+                    volume_report.to_csv(output/"geometry_volume_comparison.csv",index=False)
+                    volume_trades.to_csv(output/"geometry_volume_trades.csv",index=False)
+                    st.success(f"V10 reports saved to {output}")
+                except Exception as exc:
+                    st.error("V10 execution failed. See the error below.")
+                    st.exception(exc)
+        else:
+            st.info("Run pattern testing first to prepare candles and formations.")
+        if "geometry_volume_review" in st.session_state:
+            volume_report,volume_trades=st.session_state["geometry_volume_review"]
+            st.caption("Last completed V10 run; threshold 0 is volume OFF on eligible signals.")
+            st.dataframe(volume_report,hide_index=True)
+            st.download_button("Export V10 volume comparison",volume_report.to_csv(index=False),"geometry_volume_comparison.csv","text/csv",key="volume_persistent")
+            st.download_button("Export V10 individual trades",volume_trades.to_csv(index=False),"geometry_volume_trades.csv","text/csv",key="volume_trades_persistent")
+        else:
+            output=Path.home()/".btc_backtesting"/"geometry_reports"
+            for filename in ("geometry_volume_comparison.csv","geometry_volume_trades.csv"):
+                path=output/filename
+                if path.is_file():
+                    st.download_button("Download previous saved "+filename,path.read_bytes(),filename,"text/csv",key="saved_"+filename)
     if geometry_only and "geometry_review" in st.session_state:
         import plotly.graph_objects as go
         review, candles=st.session_state["geometry_review"]
@@ -632,19 +664,9 @@ def main():
                     st.subheader("V9 structural risk comparison")
                     st.dataframe(risk_report,hide_index=True)
                     st.download_button("Export V9 risk comparison",risk_report.to_csv(index=False),"geometry_risk_comparison.csv","text/csv",key="risk_immediate")
-                    from local_geometry_entries import compare_volume
-                    with st.spinner("V10: comparing relative volume thresholds"):
-                        volume_report,volume_trades=compare_volume(frame,found)
-                    volume_report.to_csv(output/"geometry_volume_comparison.csv",index=False)
-                    volume_trades.to_csv(output/"geometry_volume_trades.csv",index=False)
-                    st.subheader("V10 volume comparison")
-                    st.caption("Threshold 0 = volume OFF on volume-eligible signals. Drawdown is event-study R, not portfolio drawdown.")
-                    st.dataframe(volume_report,hide_index=True)
-                    st.download_button("Export V10 volume comparison",volume_report.to_csv(index=False),"geometry_volume_comparison.csv","text/csv",key="volume_immediate")
-                    st.download_button("Export V10 individual trades",volume_trades.to_csv(index=False),"geometry_volume_trades.csv","text/csv",key="volume_trades_immediate")
-
-
-
+                    st.info("V10 volume analysis is available separately below after this scan.")
+                    st.session_state["geometry_volume_pending"]=True
+                    st.rerun()
 
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()

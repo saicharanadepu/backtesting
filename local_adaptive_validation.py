@@ -22,7 +22,7 @@ def evaluate(frame,found,candidates,start,end):
             status="INSUFFICIENT" if m["closed"]<100 else "PASS" if m["net_r"]>0 and m["profit_factor"]>=1.2 else "FAIL"
             row=dict({k:cfg[k] for k in KEYS},candidate_id=cfg["candidate_id"],**m,status=status)
             rows.append(row)
-            if status=="PASS": ledgers.append(g.assign(candidate_id=cfg["candidate_id"]))
+            ledgers.append(g.assign(candidate_id=cfg["candidate_id"]))
     return pd.DataFrame(rows),pd.concat(ledgers,ignore_index=True) if ledgers else pd.DataFrame()
 
 def capital_simulation(trades,capital=100.,risk_fraction=.01):

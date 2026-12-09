@@ -597,15 +597,32 @@ def main():
                     digest.update(source.name.encode())
                     digest.update(source.read_bytes())
                 identity=digest.hexdigest()
+                run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
+                stop_file=run_root/"STOP"
+                run_root.mkdir(parents=True,exist_ok=True)
+                stop_file.unlink(missing_ok=True)
+                st.caption(f"To stop safely, create an empty file named STOP in {run_root}")
+                def check_cancel():
+                    if stop_file.exists():
+                        st.warning("Stop requested. Completed timeframes remain saved.")
+                        st.stop()
                 context=build_context(run_data)
                 overall=st.progress(0)
                 outcomes=[]
                 for idx,tf in enumerate(geometry_frames):
                     st.subheader("Research · "+tf)
                     checkpoint=checkpoint_root/(f"{identity}_{start_ts}_{end_ts}_{tf}.json")
+                    check_cancel()
+                    report_dir=run_root/tf
+                    saved={}
                     if checkpoint.exists() and geometry_resume:
-                        saved=json.loads(checkpoint.read_text(encoding="utf-8"))
-                        outcomes.append(saved)
+                        try:
+                            saved=json.loads(checkpoint.read_text(encoding="utf-8"))
+                        except (OSError,ValueError):
+                            saved={}
+                    manifest=saved.get("reports",{})
+                    if saved and manifest and all((report_dir/name).is_file() and hashlib.sha256((report_dir/name).read_bytes()).hexdigest()==sha for name,sha in manifest.items()):
+                        outcomes.append({k:v for k,v in saved.items() if k!="reports"})
                         st.info("Previously completed timeframe; reports remain on disk.")
                         context.pop(tf,None)
                         overall.progress((idx+1)/len(geometry_frames))
@@ -616,6 +633,7 @@ def main():
                     bar=st.progress(0)
                     label=st.empty()
                     def geometry_progress(n,total):
+                        check_cancel()
                         bar.progress(min(1.,n/max(1,total)))
                         label.write(f"{tf}: {n:,}/{total:,} candles")
                     found=scan_geometry(frame,progress=geometry_progress)
@@ -630,7 +648,8 @@ def main():
                     counts=found.groupby("pattern").size().reindex([item[0] for item in PA_MODELS.values()],fill_value=0)
                     st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                     if not found.empty:
-                        run_pipeline(found,frame,step,start_ts,end_ts,tf)
+                        report_dir.mkdir(parents=True,exist_ok=True)
+                        run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel)
                         outcomes.append(dict(timeframe=tf,formations=len(found),status="Completed"))
                     else:
                         outcomes.append(dict(timeframe=tf,formations=0,status="No formations"))
@@ -641,7 +660,8 @@ def main():
                         for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital"):
                             st.session_state.pop(key,None)
                     temp=checkpoint.with_suffix(".tmp")
-                    temp.write_text(json.dumps(outcomes[-1]),encoding="utf-8")
+                    manifest={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in report_dir.glob("*.csv")}
+                    temp.write_text(json.dumps(dict(outcomes[-1],reports=manifest)),encoding="utf-8")
                     temp.replace(checkpoint)
                     del frame,found
                     gc.collect()

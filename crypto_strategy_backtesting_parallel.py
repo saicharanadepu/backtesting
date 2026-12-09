@@ -507,6 +507,25 @@ def main():
             st.dataframe(volume_report,hide_index=True)
             st.download_button("Export V10 volume comparison",volume_report.to_csv(index=False),"geometry_volume_comparison.csv","text/csv",key="volume_persistent")
             st.download_button("Export V10 individual trades",volume_trades.to_csv(index=False),"geometry_volume_trades.csv","text/csv",key="volume_trades_persistent")
+            if st.button("Run V11 market structure analysis",key="run_structure"):
+                try:
+                    from local_geometry_entries import compare_structure
+                    found,frame=st.session_state["geometry_review"]
+                    with st.spinner("V11: evaluating market regimes"):
+                        structure_report,structure_trades=compare_structure(frame,volume_trades)
+                    output=Path.home()/".btc_backtesting"/"geometry_reports"
+                    output.mkdir(parents=True,exist_ok=True)
+                    structure_report.to_csv(output/"geometry_structure_comparison.csv",index=False)
+                    structure_trades.to_csv(output/"geometry_structure_trades.csv",index=False)
+                    st.session_state["geometry_structure_review"]=(structure_report,structure_trades)
+                except Exception as exc:
+                    st.exception(exc)
+            if "geometry_structure_review" in st.session_state:
+                structure_report,structure_trades=st.session_state["geometry_structure_review"]
+                st.subheader("V11 market structure results — last completed run")
+                st.dataframe(structure_report,hide_index=True)
+                st.download_button("Export structure comparison",structure_report.to_csv(index=False),"geometry_structure_comparison.csv","text/csv",key="structure_summary")
+                st.download_button("Export structure trades",structure_trades.to_csv(index=False),"geometry_structure_trades.csv","text/csv",key="structure_trades")
         else:
             output=Path.home()/".btc_backtesting"/"geometry_reports"
             for filename in ("geometry_volume_comparison.csv","geometry_volume_trades.csv"):

@@ -38,5 +38,9 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(len(x),2)
         self.assertAlmostEqual(x.balance.iloc[-1],104.04)
 
+    def test_open_position_blocks_later_entries(self):
+        g=pd.DataFrame([dict(candidate_id=0,entry_at=1,exit_at=10,status="CENSORED",net_r=np.nan,entry=100.,sl=99.),dict(candidate_id=1,entry_at=2,exit_at=4,status="TP",net_r=2.,entry=100.,sl=99.)])
+        self.assertTrue(capital_simulation(g).empty)
+
 if __name__=="__main__":
     unittest.main()

@@ -273,6 +273,10 @@ def research_page():
     with st.expander("BUY / SELL performance intelligence",expanded=False):
         if st.checkbox("Load direction comparison",key="load_direction_performance"):
             render_direction_performance()
+    from research_leaderboard_ui import render_leaderboard
+    with st.expander("Configuration leaderboard and heatmap",expanded=False):
+        if st.checkbox("Load leaderboard",key="load_research_leaderboard"):
+            render_leaderboard()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

@@ -471,7 +471,7 @@ def main():
                     f, g, h = st.columns(3)
                     f.metric("Open trade", "Yes" if open_now else "No")
                     g.metric("Current batch resolved", current_batch_resolved if current_batch_resolved is not None else "—")
-                    h.metric("Target", f"{resolved_now}/500")
+                    h.metric("Target", f"{resolved_now}/250")
                 live_table.dataframe(
                     pd.DataFrame([{
                         "Strategy": sid,
@@ -523,7 +523,7 @@ def main():
                 while True:
                     result = run_batch(
                         run_data, model, start=start_ts, end=end_ts,
-                        limit=min(int(batch_size), 500), variant=variant,
+                        limit=min(int(batch_size), 250), variant=variant,
                         liquidity=liquidity,
                         db=Path("local_backtest_results_" + str(start_ts) + "_" + str(end_ts) + ".sqlite3"),
                         prepared_context=context, timeframe=entry_tf,
@@ -539,8 +539,8 @@ def main():
                     net_r = sum(float(x.get("net_r") or 0) for x in rows)
                     render_live_stats(sid, rows, result.get("active"), scan_state["bars"], result.get("resolved", 0))
                     overall_progress.progress(
-                        (i + min(0.99, resolved_total / 500.0)) / len(selected_ids),
-                        text=f"Configuration {i+1}/{len(selected_ids)} · {sid} · {resolved_total}/500 resolved trades",
+                        (i + min(0.99, resolved_total / 250.0)) / len(selected_ids),
+                        text=f"Configuration {i+1}/{len(selected_ids)} · {sid} · {resolved_total}/250 resolved trades",
                     )
                     if result.get("target_reached") or result.get("exhausted"):
                         break
@@ -557,7 +557,7 @@ def main():
                                  "Win rate %":round(100*wins/n,2) if n else None,
                                  "Net R":round(net_r,3), "Active":bool(result.get("active")),
                                  "History exhausted":result.get("exhausted"),
-                                 "500 target reached":result.get("target_reached")})
+                                 "250 target reached":result.get("target_reached")})
                 overall_progress.progress((i+1)/len(selected_ids),
                                           text=f"Completed {i+1}/{len(selected_ids)} configurations")
             status.success("Execution finished.")

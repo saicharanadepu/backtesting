@@ -98,6 +98,12 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         experiment_checkpoint=ExperimentCheckpoint(reports/"experiments") if report_dir is not None else None
         optimization=optimize(frame,found,a,b,opt_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         save("geometry_training_optimization",optimization)
+        from research_capture import capture_training,frame_digest
+        import hashlib
+        engine_files=("local_geometry_optimization.py","local_geometry_entries.py","local_geometry_validation.py","local_pattern_geometry.py")
+        engine_version=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in engine_files)).hexdigest()
+        capture_scope=dict(dataset_hash=frame_digest(frame,found),start=a,end=b,engine_version=engine_version,stage="training",asset="BTC")
+        capture_training(optimization,tf,capture_scope,"V16-V19")
         st.session_state["geometry_optimization"]=optimization
         stage(8,"V20–V22 · Confirmation and adaptive research")
         from local_geometry_optimization import adaptive_candidates
@@ -105,11 +111,12 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         def adaptive_update(n,total):
             check_cancel()
             adaptive_progress.progress(n/max(1,total))
-        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache)
+        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         st.caption(f"Simulation cache: {simulation_cache.hits} reused, {simulation_cache.misses} calculated; {simulation_cache.bytes/1024**2:.1f} MiB retained")
         del simulation_cache
         adaptive["timeframe"]=tf
         save("geometry_adaptive_"+tf,adaptive)
+        capture_training(adaptive,tf,capture_scope,"V20-V22")
         st.session_state["geometry_adaptive"]=adaptive
         from local_adaptive_validation import evaluate,capital_simulation,KEYS
         status.write("V23–V25 · Fixed candidate holdout evaluation")

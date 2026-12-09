@@ -54,6 +54,17 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     for (name,method,side),g in eligible.groupby(["pattern","method","side"]):
         baseline_rows.append(dict(pattern=name,method=method,side=int(side),buffer_atr=.25,nearest=False,rr=2.,fee=.001,slippage=.0005,horizon=80,qualification="BASELINE",**metrics(g)))
     capture_training(pd.DataFrame(baseline_rows),tf,baseline_scope,"V8-BASELINE")
+    from adaptive_entry_selection import adaptive_entries
+    adaptive_ledger,entry_decisions=adaptive_entries(frame,found)
+    save("adaptive_entry_decisions",entry_decisions)
+    save("adaptive_entry_trades",adaptive_ledger)
+    adaptive_rows=[]
+    if not adaptive_ledger.empty:
+        eligible_adaptive=adaptive_ledger[(adaptive_ledger.signal_at>=start)&(adaptive_ledger.exit_at<end)]
+        for (name,side),g in eligible_adaptive.groupby(["pattern","side"]):
+            adaptive_rows.append(dict(pattern=name,method="Adaptive",side=int(side),rvol_min=1.2,body_min=.5,momentum_min=.25,buffer_atr=.25,rr=2.,qualification="EXPERIMENTAL",**metrics(g)))
+    capture_training(pd.DataFrame(adaptive_rows),tf,baseline_scope,"ADAPTIVE-ENTRY-V1")
+
 
     stage(1,"V9 · Risk comparison")
     risk=compare_risk(frame,found); st.session_state["geometry_risk_report"]=risk

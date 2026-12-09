@@ -457,7 +457,10 @@ def main():
         selected_ids = selected_ids[:1]
     st.caption(f"{len(selected_ids)} configurations selected, including baseline, RSI-confirmed and liquidity-enhanced variants.")
     direction = "Both"
+    compare_pa = st.checkbox("Compare PA volume ON and OFF", value=True) if any(s in PA_MODELS for s in selected_ids) else False
     task_ids = [f"{sid}|Both" for sid in selected_ids]
+    if compare_pa:
+        task_ids += [f"{sid}|Both|NO_VOL" for sid in selected_ids if sid in PA_MODELS]
     max_trades = int(st.number_input("Maximum completed trades per configuration", min_value=1, max_value=10000, value=250, step=1))
     workers = st.selectbox("Execution threads", [1, 2, 4, 8], index=1)
     st.caption(f"{len(task_ids):,} combined BUY/SELL tests (strategy decides direction). {workers} threads; live report on this page.")
@@ -583,7 +586,7 @@ def main():
             parents={}
             for task in task_ids:
                 sid=task.split("|")[0]; parts=sid.split(":")
-                scenario=" / ".join(PA_MODELS[parts[0]]) if parts[0] in PA_MODELS else " / ".join(parts)
+                scenario=(" / ".join(PA_MODELS[parts[0]]) + (" / Volume OFF" if task.endswith("|NO_VOL") else " / Volume ON")) if parts[0] in PA_MODELS else " / ".join(parts)
                 with st.container(border=True):
                     summary=st.empty()
                     with st.expander("Trade details",expanded=False):
@@ -607,17 +610,33 @@ def main():
                 elif row.get("Error"): child.error(row["Error"])
             for task in task_ids: render(task)
             def execute(task):
-                sid,side=task.split("|"); parts=sid.split(":")
+                sid,side,*mode=task.split("|"); parts=sid.split(":")
                 model=parts[0] if parts[0] in PA_MODELS else STRATEGIES[parts[0]][0]
                 db=registry/(key_for(task)+".sqlite3")
-                out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side,cancel_event=cancel,max_trades=max_trades)
+                out=run_batch(run_data,model,start=start_ts,end=end_ts,limit=1,variant=parts[1] if len(parts)>1 else None,liquidity=len(parts)>2 and parts[2]=="LIQ",db=db,prepared_context=context,timeframe=entry_tf,confirmation_frames=htf,direction=side,cancel_event=cancel,max_trades=max_trades,use_volume=not mode)
                 rows=out["cumulative"]; w=sum(x["status"]=="TP2" for x in rows); l=sum(x["status"]=="SL" for x in rows)
                 state="Completed" if out["target_reached"] else "Ended below target" if out["exhausted"] else "Stopped" if out.get("cancelled") else "Running"
                 if state=="Running" and not out["resolved"]: raise RuntimeError("No checkpoint progress")
                 return {"Strategy":task,"Direction mode":side,"Resolved":w+l,"Wins":w,"Losses":l,"Win rate %":100*w/(w+l) if w+l else None,"Net R":sum(float(x.get("net_r") or 0) for x in rows),"State":state},[dict(x,Configuration=task) for x in rows]
+            comparison_slot=st.empty()
             def publish():
                 rows=[row for group in trades.values() for row in group]
                 save_report(folder.name,meta,list(results.values()),rows)
+                if compare_pa:
+                    from local_pa_comparison import compare_volume
+                    comparison=[]
+                    for sid in selected_ids:
+                        a,b=f"{sid}|Both",f"{sid}|Both|NO_VOL"
+                        if a in trades and b in trades:
+                            result=compare_volume(trades[a],trades[b])
+                            for mode in ("on","off"):
+                                comparison.append(dict(Strategy=sid,Volume=mode.upper(),**result[mode]))
+                    if comparison:
+                        with comparison_slot.container():
+                            st.subheader("Volume comparison (provisional until both runs finish)")
+                            frame=pd.DataFrame(comparison)
+                            st.dataframe(frame,hide_index=True)
+                            st.bar_chart(frame.pivot(index="Strategy",columns="Volume",values="estimated_net_R"))
                 finished=sum(x["State"] in ("Completed","Ended below target","Failed") for x in results.values())
                 bar.progress(finished/len(task_ids))
                 status.write(f'{meta["Status"]} | {finished}/{len(task_ids)} configurations finished | {len(rows)} recorded trades')

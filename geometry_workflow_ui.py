@@ -227,12 +227,47 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                     batch.append(dict(pattern=name,method="Adaptive V6",side=int(side),filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=breakout_buffer,exit_mode=exit_mode,execution_scope="direction_only_matched_fixed_entries",rr=2.,buffer_atr=.25,policy_hash=v6_hash,qualification="EXPERIMENTAL",**metrics(group)))
                 detail,summary=diagnose(scoped)
                 save("adaptive_v6_"+tag+"_"+exit_mode+"_failures",detail)
+                from common_trade_failure import investigate
+                evidence,proposals=investigate(frame,scoped,audit,end)
+                save("adaptive_v6_"+tag+"_"+exit_mode+"_learning_evidence",evidence)
+                save("adaptive_v6_"+tag+"_"+exit_mode+"_learning_proposals",proposals)
+
             if not batch:
                 for name in found.pattern.unique():
                     batch.append(dict(pattern=name,method="Adaptive V6",side=direction,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=breakout_buffer,exit_mode=exit_mode,execution_scope="direction_only_matched_fixed_entries",rr=2.,buffer_atr=.25,policy_hash=v6_hash,qualification="EXPERIMENTAL",closed=0,wins=0,losses=0,net_r=0.))
             capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V6")
             v6_rows.extend(batch)
     save("adaptive_v6_comparison",pd.DataFrame(v6_rows))
+    from common_trade_failure import investigate
+    # Targeted risk and momentum experiments around the two predeclared V6 candidates.
+    learning_rows=[]
+    learning_hash=hashlib.sha256((v6_hash+hashlib.sha256(Path(__file__).with_name("common_trade_failure.py").read_bytes()).hexdigest()).encode()).hexdigest()
+    for direction,mode,lookback,depth,age,bb in ((1,"structure",30,.1,5,.25),(-1,"sweep",20,.05,5,0.)):
+        for label,nearest,cap,buffer,momentum,rr in (("control",False,float("inf"),.25,.25,2.),("nearest",True,float("inf"),.25,.25,2.),("risk_cap",True,4.,.25,.25,2.),("momentum",False,float("inf"),.25,.5,2.),("buffer",True,float("inf"),.5,.25,2.),("target",False,float("inf"),.25,.25,1.5)):
+            check_cancel()
+            tag=f"{direction}_{label}"
+            ledger,audit=entries_v6(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,buffer=buffer,momentum_min=momentum,rr=rr)
+            save("adaptive_v7_"+tag+"_trades",ledger)
+            save("adaptive_v7_"+tag+"_decisions",audit)
+            scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            evidence,proposals=investigate(frame,scoped,audit,end) if not scoped.empty else (pd.DataFrame(),pd.DataFrame())
+            save("adaptive_v7_"+tag+"_learning_evidence",evidence)
+            save("adaptive_v7_"+tag+"_learning_proposals",proposals)
+            batch=[]
+            for name in found.pattern.unique():
+                group=scoped if scoped.empty else scoped[scoped.pattern==name]
+                stats=dict(closed=0,wins=0,losses=0,net_r=0.) if group.empty else metrics(group)
+                batch.append(dict(pattern=name,method="Adaptive V7",side=direction,experiment=label,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=bb,nearest=nearest,max_risk_atr=cap if np.isfinite(cap) else "unlimited",buffer_atr=buffer,momentum_min=momentum,rr=rr,policy_hash=learning_hash,qualification="EXPERIMENTAL",**stats))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V7")
+            learning_rows.extend(batch)
+    learning=pd.DataFrame(learning_rows)
+    if not learning.empty:
+        controls=learning[learning.experiment=="control"][["pattern","side","net_r","closed"]].rename(columns={"net_r":"control_net_r","closed":"control_closed"})
+        learning=learning.merge(controls,on=["pattern","side"],how="left")
+        learning["delta_net_r"]=learning.net_r-learning.control_net_r
+        learning["decision"]=np.where(learning.experiment=="control","CONTROL",np.where((learning.delta_net_r>0)&(learning.closed>=100),"HOLDOUT_CANDIDATE",np.where(learning.delta_net_r>0,"INSUFFICIENT_SAMPLE","RETAIN_CONTROL")))
+    save("adaptive_v7_learning_comparison",learning)
+
 
 
 

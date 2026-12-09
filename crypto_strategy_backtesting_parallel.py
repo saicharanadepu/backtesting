@@ -235,14 +235,19 @@ def main():
         except (OSError, ValueError, KeyError): st.session_state.candle_dir = str(repo_root / "data")
     if "strategy_dir" not in st.session_state:
         st.session_state.strategy_dir = str(repo_root / "Strategies")
+    upload_root = settings.parent / "uploaded_candles"
+    saved_uploads = discover_candles(upload_root) if upload_root.is_dir() else []
     c1, c2 = st.columns(2)
     with c1:
         st.markdown("**Historical candles**")
-        mode = st.radio("Data source", ["Upload from computer", "Server/local path"], horizontal=True)
+        mode = st.radio("Data source", ["Saved uploads", "Upload from computer", "Server/local path"], index=0 if saved_uploads else 1, horizontal=True)
         uploaded = []
         if mode == "Upload from computer":
             st.caption("Select BTC ZIP, CSV or Parquet files. Data is transferred to this Streamlit server, not GitHub. Cloud storage is temporary.")
             uploaded = st.file_uploader("Upload BTC historical data", type=["zip","csv","parquet","pq"], accept_multiple_files=True)
+            candle_dir = ""
+        elif mode == "Saved uploads":
+            st.caption(f"{len(saved_uploads)} saved historical files available on this server.")
             candle_dir = ""
         else:
             if sys.platform == "win32" and st.button("Browse candle folder"):
@@ -253,19 +258,28 @@ def main():
         strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir")
     source = Path(candle_dir).expanduser() if candle_dir else None
     candle_files = ([source] if source.is_file() else discover_candles(source) if source.is_dir() else []) if source else []
+    if mode == "Saved uploads":
+        options = {str(p.relative_to(upload_root)): p for p in saved_uploads}
+        selected = st.multiselect("Saved candle files", list(options), default=list(options), format_func=lambda k: options[k].name+" · "+k.split("/")[0][:8])
+        candle_files = [options[k] for k in selected]
     if uploaded:
-        if "upload_workspace" not in st.session_state:
-            st.session_state.upload_workspace = tempfile.TemporaryDirectory(prefix="btc-upload-")
-        workspace = Path(st.session_state.upload_workspace.name)
+        upload_root.mkdir(parents=True, exist_ok=True)
         for item in uploaded:
             buf = item.getbuffer()
             digest = hashlib.sha256(buf).hexdigest()
-            folder = workspace / digest
+            folder = upload_root / digest
             folder.mkdir(exist_ok=True)
             target = folder / Path(item.name).name
             if not target.exists():
-                with target.open("wb") as f: f.write(buf)
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+                    temp_path = Path(f.name)
+                    f.write(buf)
+                try:
+                    os.replace(temp_path, target)
+                finally:
+                    temp_path.unlink(missing_ok=True)
             candle_files.append(target)
+        st.success(f"{len(candle_files)} uploaded files saved for future sessions.")
     elif candle_files and source:
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"data":str(source.resolve())}))

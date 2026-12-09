@@ -83,6 +83,22 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             for (name,side),g in scoped.groupby(["pattern","side"]):
                 comparison.append(dict(version=version,pattern=name,side=int(side),**metrics(g)))
     save("adaptive_version_comparison",pd.DataFrame(comparison))
+    # Bounded training-only sweep. No automatic promotion to validated strategy.
+    from itertools import product
+    tuning_rows=[]
+    tuning_settings=list(product((1.0,1.2,1.5),(.4,.6),(.25,.5)))
+    for rv,body,mom in tuning_settings:
+        check_cancel()
+        tuned,_=adaptive_entries(frame,found,rvol_min=rv,body_min=body,momentum_min=mom,regime_policy=True)
+        if tuned.empty: continue
+        scoped=tuned[(tuned.signal_at>=start)&(tuned.exit_at<end)]
+        batch=[]
+        for (name,side),g in scoped.groupby(["pattern","side"]):
+            batch.append(dict(pattern=name,method="Adaptive V2",side=int(side),rvol_min=rv,body_min=body,momentum_min=mom,buffer_atr=.25,rr=2.,ema_fast=20,ema_slow=50,regime_atr=.25,policy_hash=adaptive_hash,qualification="EXPERIMENTAL",**metrics(g)))
+        capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-TUNING")
+        tuning_rows.extend(batch)
+    save("adaptive_v2_threshold_training",pd.DataFrame(tuning_rows))
+
 
 
 

@@ -70,7 +70,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
-    if model in PA_MODELS: sid += ":RCA1:VOL" if use_volume else ":RCA1:NO_VOL"
+    if model in PA_MODELS: sid += ":RCA2:VOL" if use_volume else ":RCA2:NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -121,10 +121,17 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             closed_trade=False
             row=state["active"]
             if row:
-                advance(row,bar,step)
                 if model in PA_MODELS:
-                    observe(row,bar)
+                    minute=context["1M"]
+                    lo=minute.timestamp.searchsorted(t)
+                    hi=minute.timestamp.searchsorted(t+step)
+                    for mb in minute.iloc[lo:hi].itertuples(index=False):
+                        advance(row,mb,60)
+                        observe(row,mb)
+                        if row["status"]!="PENDING": break
                     diagnose(row)
+                else:
+                    advance(row,bar,step)
                 if row["status"]!="PENDING":
                     state["trades"].append(row)
                     closed_trade=True

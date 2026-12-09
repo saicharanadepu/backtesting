@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from local_geometry_entries import simulate_entries
 
-def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.):
+def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None):
     if "volume" not in frame: raise ValueError("Volume required")
     t=frame.timestamp.to_numpy()
     o,h,l,c,v=(frame[k].to_numpy(float) for k in ("open","high","low","close","volume"))
@@ -15,8 +15,16 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
     # Simulate once, rather than rebuilding full candle arrays per formation.
     indexed=found.reset_index(drop=True).copy()
     indexed["pattern"]=[str(i) for i in range(len(indexed))]
-    candidates=simulate_entries(frame,indexed,buffer=buffer,max_risk=max_risk,nearest=nearest,rr=rr)
-    groups={k:g for k,g in candidates.groupby(["pattern","method","signal_at","side"])}
+    key=(buffer,max_risk,nearest,rr)
+    # Caller owns a cache restricted to one immutable frame and formation set.
+    if simulation_cache is not None and key in simulation_cache:
+        groups=simulation_cache[key]
+    else:
+        candidates=simulate_entries(frame,indexed,buffer=buffer,max_risk=max_risk,nearest=nearest,rr=rr)
+        groups={k:g for k,g in candidates.groupby(["pattern","method","signal_at","side"])}
+        if simulation_cache is not None:
+            simulation_cache.clear()
+            simulation_cache[key]=groups
     ledgers=[]; decisions=[]
     for formation_id,f in enumerate(found.to_dict("records")):
         events=[("Early",f["detected_at"],f["side"]),("Breakout",f["breakout_at"],f["breakout_side"]),("Retest",f["retest_at"],f["breakout_side"])]

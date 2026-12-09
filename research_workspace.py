@@ -77,6 +77,20 @@ def overview():
         st.caption("Ranked by net R within the selected filters. Training results are not independently validated.")
     else:
         st.info("No configurations meet the minimum trade count.")
+    st.subheader("Strategy improvement comparison")
+    versions=["V8-BASELINE","ADAPTIVE-ENTRY-V1","ADAPTIVE-ENTRY-V2","ADAPTIVE-ENTRY-V2-TUNING","ADAPTIVE-ENTRY-V2-STOP"]
+    comparison=d[d.version.isin(versions)&(d.closed.fillna(0)>=minimum)&d.net_r.notna()].copy()
+    if comparison.empty:
+        st.info("No eligible version results in this test scope.")
+    else:
+        comparison=comparison.sort_values(["net_r","win_pct"],ascending=False).drop_duplicates(["timeframe","direction","version"])
+        for (period,direction),g in comparison.groupby(["timeframe","direction"]):
+            st.markdown(f"**{period} · {direction}**")
+            g=g.assign(version=pd.Categorical(g.version,categories=versions,ordered=True)).sort_values("version")
+            st.dataframe(g[["version","method","closed","win_pct","loss_pct","net_r","profit_factor","drawdown_r"]].round(2),hide_index=True)
+            st.bar_chart(g.set_index("version")[["net_r"]])
+        st.caption("Best eligible configuration per version, ranked by net R. Training selection is not independent validation; trade counts can differ.")
+        st.download_button("Download version comparison",comparison.to_csv(index=False),"version_comparison.csv",key="rw_version_compare")
     with st.expander("All individual configuration results"):
         st.dataframe(d[["timeframe","direction","method","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
     if d.empty: return

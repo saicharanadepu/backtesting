@@ -22,14 +22,11 @@ Complete each stage only after evidence, reproducible test results, review and d
 Strategy ID | Version | Timeframe | Side | Regime | Change | Profitable? | Better than previous/champion? | Lessons | Retain/reject | Next step | Config/commit/report reference.
 Keep raw reports separately; export configurations and retain historical versions.
 
-## Current pilot history (conversation summary; original reports not independently verified)
-- V1: original baseline, reported unprofitable.
-- V2: adaptive entry and regime intelligence; reported reduced losses, still unprofitable.
-- V3: duplicate prevention and failure diagnostics; reported further reduced losses, still unprofitable.
-- V4/V5: complete comparison pending recovery. Do not infer ranking.
-- Current action: Stage 01; recover reports and verify comparable baseline before further optimization.
+## Current pilot history
+- [Strategy 01: Liquidity Sweep Reversal](strategy-01-liquidity-sweep-reversal.md) records Adaptive V1–V4 findings by side and the outstanding V5 comparison.
+- Current action: Stage 01. V3 is the fixed-stop control; V4 structure is a BUY-side challenger only. No version is profitable or certified complete.
 
-Update this roadmap and per-strategy summaries after every completed stage. Documentation only; no runtime changes.
+Update this roadmap and the per-strategy summaries after each completed stage. Documentation only; no runtime changes.
 
 ## Project BTC timeframe tracker
 | Timeframe | Strategies reviewed | Status |

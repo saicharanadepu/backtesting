@@ -25,7 +25,7 @@ def run_pipeline(found,frame,step,start,end,tf):
         progress.progress(n/9)
         status.write(label)
     def save(name,df):
-        target=output/(name+".csv")
+        target=output/(name+".csv") if name.endswith("_"+tf) else output/(name+"_"+tf+".csv")
         temp=target.with_name(target.name+"."+uuid.uuid4().hex+".tmp")
         try:
             df.to_csv(temp,index=False)

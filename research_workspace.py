@@ -5,6 +5,8 @@ from research_registry import ResearchRegistry
 
 def overview():
     registry=ResearchRegistry()
+    from research_package import render_package
+    render_package(registry)
     runs=registry.results()
     configs=registry.configurations()
     if not configs:

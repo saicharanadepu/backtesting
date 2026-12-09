@@ -129,7 +129,16 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                                 emit("Triple Bottom" if side==1 else "Triple Top",side,[x,u,y,v,z],w)
                             if abs(price[x]-price[z])<=.6*a and price[y]>max(price[x],price[z])+.7*a:
                                 emit("Inverse Head and Shoulders" if side==1 else "Head and Shoulders",side,[x,u,y,v,z],w)
-    return pd.DataFrame(results,columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps"])
+    # One formation per exact set of anchors; preserve possible directions.
+    unique={}
+    for row in results:
+        key=(row["pattern"],tuple(row["swing_indices"]))
+        if key in unique:
+            old=unique[key]
+            if old["side"]!=row["side"]: old["side"]=0
+        else:
+            unique[key]=row
+    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps"])
 
 if __name__=="__main__":
     import argparse

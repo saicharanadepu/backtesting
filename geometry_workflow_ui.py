@@ -64,6 +64,26 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         for (name,side),g in eligible_adaptive.groupby(["pattern","side"]):
             adaptive_rows.append(dict(pattern=name,method="Adaptive",side=int(side),rvol_min=1.2,body_min=.5,momentum_min=.25,buffer_atr=.25,rr=2.,qualification="EXPERIMENTAL",**metrics(g)))
     capture_training(pd.DataFrame(adaptive_rows),tf,baseline_scope,"ADAPTIVE-ENTRY-V1")
+    from hashlib import sha256
+    from pathlib import Path as AdaptivePath
+    adaptive_hash=sha256((AdaptivePath(__file__).with_name("adaptive_entry_selection.py").read_bytes())).hexdigest()
+    v2_ledger,v2_decisions=adaptive_entries(frame,found,regime_policy=True)
+    save("adaptive_v2_decisions",v2_decisions)
+    save("adaptive_v2_trades",v2_ledger)
+    v2_rows=[]
+    if not v2_ledger.empty:
+        eligible_v2=v2_ledger[(v2_ledger.signal_at>=start)&(v2_ledger.exit_at<end)]
+        for (name,side),g in eligible_v2.groupby(["pattern","side"]):
+            v2_rows.append(dict(pattern=name,method="Adaptive V2",side=int(side),rvol_min=1.2,body_min=.5,momentum_min=.25,buffer_atr=.25,rr=2.,ema_fast=20,ema_slow=50,regime_atr=.25,policy_hash=adaptive_hash,qualification="EXPERIMENTAL",**metrics(g)))
+    capture_training(pd.DataFrame(v2_rows),tf,baseline_scope,"ADAPTIVE-ENTRY-V2")
+    comparison=[]
+    for version,ledger in (("V1",adaptive_ledger),("V2",v2_ledger)):
+        if not ledger.empty:
+            scoped=ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            for (name,side),g in scoped.groupby(["pattern","side"]):
+                comparison.append(dict(version=version,pattern=name,side=int(side),**metrics(g)))
+    save("adaptive_version_comparison",pd.DataFrame(comparison))
+
 
 
     stage(1,"V9 · Risk comparison")

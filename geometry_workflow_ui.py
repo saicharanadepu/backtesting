@@ -261,6 +261,10 @@ def download_all_reports():
         st.download_button("Download all reports",bundle[1],file_name="BTC_research_"+selected.name+".zip",mime="application/zip",key="download_report_bundle")
 
 def research_page():
+    from research_history_ui import render_configuration_history
+    with st.expander("Persistent configuration history",expanded=False):
+        if st.checkbox("Load configuration history",key="load_persistent_history"):
+            render_configuration_history()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

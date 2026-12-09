@@ -59,6 +59,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         if peer.empty or not (peer.timestamp.diff().dropna()==60).all() or int(peer.timestamp.iloc[0])>start-499*step or int(peer.timestamp.iloc[-1])<end-60:
             raise ValueError("Incomplete ETH confirmation history")
     db=Path(db); db.parent.mkdir(parents=True,exist_ok=True)
+    minute_data=d
     context=build_context(d) if prepared_context is None else prepared_context
     if step>60:
         d=context[timeframe].reset_index(drop=True)
@@ -70,7 +71,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
-    if model in PA_MODELS: sid += ":RCA2:VOL" if use_volume else ":RCA2:NO_VOL"
+    if model in PA_MODELS: sid += ":RCA3:VOL" if use_volume else ":RCA2:NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -122,7 +123,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             row=state["active"]
             if row:
                 if model in PA_MODELS:
-                    minute=context["1M"]
+                    minute=minute_data
                     lo=minute.timestamp.searchsorted(t)
                     hi=minute.timestamp.searchsorted(t+step)
                     for mb in minute.iloc[lo:hi].itertuples(index=False):

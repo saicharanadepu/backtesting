@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lambda: None):
+def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lambda: None,pattern=None):
     st.session_state.pop("geometry_diagnostics",None)
     st.session_state.pop("geometry_optimization",None)
     st.session_state.pop("geometry_adaptive",None)
@@ -16,6 +16,9 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     from local_geometry_entries import simulate_entries,summarize_entries,compare_risk,compare_volume,compare_structure,advanced_structure
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
+    if pattern:
+        import hashlib
+        output=output/"pattern_registries"/hashlib.sha256(pattern.encode()).hexdigest()[:16]
     output.mkdir(parents=True,exist_ok=True)
     if frame.empty or frame.timestamp.min()>start or frame.timestamp.max()+step<end:
         raise ValueError("Incomplete candle coverage for selected period")
@@ -164,12 +167,36 @@ def download_all_reports():
     active=st.session_state.get("geometry_export_run")
     selected=st.selectbox("Report bundle",choices,index=next((i for i,p in enumerate(choices) if str(p)==active),0),format_func=lambda p:p.name,key="export_bundle_run")
     files=sorted(selected.glob("*/*.csv"))
+    scope_file=selected/"research_scope.json"
+    scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
+    st.subheader(f'{scope.get("number","—")} / 39 · {scope.get("pattern","Legacy research")}')
+    rows=[]
+    for tf in scope.get("timeframes",["1M","5M","15M","30M","1H","4H","1D"]):
+        p=selected/tf/("geometry_entry_trades_"+tf+".csv")
+        if not p.exists():
+            rows.append({"Timeframe":tf,"Status":"Not available"})
+            continue
+        try:
+            d=pd.read_csv(p)
+        except pd.errors.EmptyDataError:
+            rows.append({"Timeframe":tf,"Status":"No trades"})
+            continue
+        for side in ("ALL","BUY","SELL"):
+            g=d if side=="ALL" else d[d.side.astype(str).str.upper().isin([side,"1" if side=="BUY" else "-1"])]
+            net=pd.to_numeric(g.loc[g.status!="CENSORED","net_r"],errors="coerce").dropna()
+            n=len(net); wins=int((net>0).sum()); losses=int((net<0).sum())
+            rows.append({"Timeframe":tf,"Side":side,"Status":"Baseline saved","Closed":n,"Wins":wins,"Losses":losses,"Win %":round(100*wins/n,2) if n else None,"Loss %":round(100*losses/n,2) if n else None,"Flat":int((net==0).sum()),"Net R":round(net.sum(),2),"PF":round(net[net>0].sum()/abs(net[net<0].sum()),2) if losses else None})
+    st.caption("Baseline results after costs; timeout exits included by realized P&L. Not optimized or qualified.")
+    st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
     st.caption(f"{len(files)} saved CSV reports across the selected run. Frozen registries are included separately; incomplete runs may contain partial reports.")
     if st.button("Prepare all reports (ZIP)",key="prepare_report_bundle"):
         buf=io.BytesIO()
         with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
             for p in files: z.write(p,"reports/"+p.relative_to(selected).as_posix())
-            for p in sorted(root.glob("*")):
+            if scope_file.exists(): z.write(scope_file,"research_scope.json")
+            import hashlib
+            registry_root=root/"pattern_registries"/hashlib.sha256(scope["pattern"].encode()).hexdigest()[:16] if scope.get("pattern") else root
+            for p in sorted(registry_root.glob("*")):
                 if p.is_file() and "registry" in p.name.lower() and p.suffix in (".csv",".json"):
                     z.write(p,"registries/"+p.name)
             z.writestr("manifest.json",json.dumps({"run":selected.name,"reports":[p.relative_to(selected).as_posix() for p in files],"note":"Saved reports only; may include partial execution. Registries are shared snapshots."},indent=2))

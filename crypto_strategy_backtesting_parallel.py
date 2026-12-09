@@ -472,6 +472,15 @@ def main():
     if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
         st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
     geometry_only = st.checkbox("Pattern geometry testing only (no trades)", value=False)
+    geometry_trades = st.checkbox("Compare five simulated entry methods",value=False) if geometry_only else False
+    if geometry_only and geometry_trades and "geometry_trade_review" in st.session_state:
+        trades,summary=st.session_state["geometry_trade_review"]
+        st.subheader("Independent entry comparison — last completed simulation")
+        st.caption("Overlapping event-study trades, not portfolio returns. Next-open fills, 2R price target, fees and slippage included.")
+        st.dataframe(summary,hide_index=True)
+        st.download_button("Export entry summary",summary.to_csv(index=False),"geometry_entry_summary.csv","text/csv")
+        st.download_button("Export simulated trades",trades.to_csv(index=False),"geometry_entry_trades.csv","text/csv")
+
     if geometry_only and "geometry_review" in st.session_state:
         import plotly.graph_objects as go
         review, candles=st.session_state["geometry_review"]
@@ -600,6 +609,13 @@ def main():
                     st.session_state["geometry_review"]=(found,frame)
 
                 st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
+                if geometry_trades:
+                    from local_geometry_entries import simulate_entries,summarize_entries
+                    with st.spinner("Simulating independent entry methods"):
+                        trades=simulate_entries(frame,found)
+                        summary=summarize_entries(trades)
+                    st.session_state["geometry_trade_review"]=(trades,summary)
+
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()
             cancel=threading.Event()

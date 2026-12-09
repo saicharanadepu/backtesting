@@ -471,8 +471,9 @@ def main():
     st.button("Stop execution",on_click=request_stop,key="stop_execution")
     if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
         st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
-    if st.button("Run backtest", type="primary", width="stretch",
-                 disabled=(not selected_ids or (htf_enabled and not confirmation_frames))):
+    geometry_only = st.checkbox("Pattern geometry testing only (no trades)", value=False)
+    if st.button("Run pattern testing" if geometry_only else "Run backtest", type="primary", width="stretch",
+                 disabled=(not geometry_only and (not selected_ids or (htf_enabled and not confirmation_frames)))):
         try:
             if common_step != 60:
                 raise ValueError("The current project runner requires 1-minute source candles. Select BTCUSDT-1m daily ZIP archives; the runner aggregates internally to higher entry and HTF intervals.")
@@ -552,6 +553,28 @@ def main():
                 raise ValueError("Not enough historical candles for warmup and selected date range.")
             if not run_data.timestamp.diff().dropna().eq(60).all():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
+            if geometry_only:
+                from local_pattern_geometry import scan_geometry
+                frame = build_context(run_data)[entry_tf]
+                frame = frame[frame.timestamp + step <= end_ts].reset_index(drop=True)
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                def geometry_progress(n,total):
+                    progress_bar.progress(min(1.0,n/max(1,total)))
+                    status_text.write(f"Geometry scan: {n:,}/{total:,} candles")
+                found = scan_geometry(frame,progress=geometry_progress)
+                found = found[found.detected_at >= start_ts].reset_index(drop=True)
+                progress_bar.progress(1.0)
+                status_text.write("Geometry scan complete")
+                names = ["Double Bottom","Double Top","Triple Bottom","Triple Top","Head and Shoulders","Inverse Head and Shoulders"]
+                counts = found.groupby("pattern").size().reindex(names,fill_value=0)
+                st.subheader("Pattern geometry results")
+                st.caption("Six experimental detectors; no entry, volume, regime or trade filters.")
+                st.bar_chart(counts)
+                st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
+                st.dataframe(found,hide_index=True)
+                st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
+                return
             htf = tuple(confirmation_frames) if htf_enabled else ()
             cancel=threading.Event()
             st.session_state.execution_cancel=cancel

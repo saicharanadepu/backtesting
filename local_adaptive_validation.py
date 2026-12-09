@@ -30,7 +30,11 @@ def capital_simulation(trades,capital=100.,risk_fraction=.01):
     balance=float(capital); last_exit=-1; rows=[]
     if trades.empty: return pd.DataFrame()
     for x in trades.sort_values(["entry_at","candidate_id","exit_at"]).to_dict("records"):
-        if x["entry_at"]<=last_exit or x["status"]=="CENSORED" or not np.isfinite(x["net_r"]) or balance<=0: continue
+        if x["entry_at"]<=last_exit or balance<=0: continue
+        if x["status"]=="CENSORED":
+            # An open position occupies capital until the evaluation boundary.
+            break
+        if not np.isfinite(x["net_r"]): continue
         distance=abs(x["entry"]-x["sl"])
         if distance<=0 or x["entry"]<=0: continue
         risk=min(balance*risk_fraction,balance*distance/x["entry"])

@@ -73,3 +73,41 @@ def compare_risk(candles, formations):
             report["max_risk_atr"]=cap
             results.append(report)
     return pd.concat(results,ignore_index=True) if results else pd.DataFrame()
+
+def compare_volume(candles, formations):
+    """Signal-candle volume divided by median of preceding 20 closed candles."""
+    if "volume" not in candles:
+        raise ValueError("Volume comparison requires candle volume")
+    volume=pd.to_numeric(candles["volume"],errors="coerce")
+    prior=volume.shift(1).rolling(20,min_periods=20).median()
+    rvol=(volume/prior.where(prior>0)).replace([np.inf,-np.inf],np.nan)
+    lookup=pd.Series(rvol.to_numpy(),index=candles.timestamp)
+    reports=[]; details=[]
+    settings=[("V8",.25,float("inf"),False)]+[("V9",b,6,True) for b in (.1,.25,.5)]
+    for version,buffer,cap,nearest in settings:
+        trades=simulate_entries(candles,formations,buffer=buffer,max_risk=cap,nearest=nearest)
+        trades["rvol"]=trades.signal_at.map(lookup)
+        trades["stop_version"]=version
+        trades["buffer_atr"]=buffer
+        trades["max_risk_atr"]=cap
+        details.append(trades)
+        for threshold in (0,1,1.2,1.5,2):
+            # Use identical volume-eligible universe for matched comparison.
+            subset=trades[trades.rvol.notna() & (trades.rvol>=threshold)]
+            report=summarize_entries(subset)
+            if report.empty: continue
+            metrics=[]
+            for key,g in subset.groupby(["pattern","method","side"]):
+                x=g.dropna(subset=["net_r"]).sort_values("exit_at")
+                gains=x.net_r.clip(lower=0).sum()
+                losses=-x.net_r.clip(upper=0).sum()
+                equity=x.groupby("exit_at").net_r.sum().cumsum()
+                dd=(equity.cummax().clip(lower=0)-equity).max() if len(equity) else np.nan
+                metrics.append(dict(zip(["pattern","method","side"],key),profit_factor=gains/losses if losses else (np.inf if gains else np.nan),event_drawdown_r=dd))
+            report=report.merge(pd.DataFrame(metrics),on=["pattern","method","side"])
+            report["stop_version"]=version
+            report["buffer_atr"]=buffer
+            report["max_risk_atr"]=cap
+            report["volume_threshold"]=threshold
+            reports.append(report)
+    return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),pd.concat(details,ignore_index=True))

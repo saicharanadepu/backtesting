@@ -9,6 +9,7 @@ import streamlit as st
 
 def run_pipeline(found,frame,step,start,end,tf):
     st.session_state.pop("geometry_diagnostics",None)
+    st.session_state.pop("geometry_optimization",None)
     from local_geometry_entries import simulate_entries,summarize_entries,compare_risk,compare_volume,compare_structure,advanced_structure
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
@@ -64,6 +65,18 @@ def run_pipeline(found,frame,step,start,end,tf):
     save("geometry_pattern_audit",audit)
     save("geometry_trade_diagnostics",diagnostics)
     st.session_state["geometry_diagnostics"]=(audit,diagnostics)
+    st.session_state.pop("geometry_optimization",None)
+    if start<=a and end>=b:
+        status.write("V16–V19 · Training-only optimization")
+        from local_geometry_optimization import optimize
+        opt_progress=st.progress(0)
+        def opt_update(done,total):
+            opt_progress.progress(done/total)
+        optimization=optimize(frame,found,a,b,opt_update)
+        save("geometry_training_optimization",optimization)
+        st.session_state["geometry_optimization"]=optimization
+    else:
+        st.info("V16–V19 skipped: scan must cover the complete 2021 training period.")
     stage(6,"Research complete. Open Step 2 or Step 3 to review results.")
 
 def research_page():
@@ -91,6 +104,14 @@ def research_page():
                 st.dataframe(diagnostics.groupby(["pattern","diagnostic_flags"]).size().reset_index(name="records"),hide_index=True)
             st.download_button("Export pattern audit",audit.to_csv(index=False),"geometry_pattern_audit.csv")
             st.download_button("Export trade diagnostics",diagnostics.to_csv(index=False),"geometry_trade_diagnostics.csv")
+
+    if "geometry_optimization" in st.session_state:
+        result=st.session_state["geometry_optimization"]
+        with st.expander("V16–V19 · Training optimization"):
+            if not result.empty:
+                st.dataframe(result.groupby(["pattern","qualification"]).size().reset_index(name="configurations"),hide_index=True)
+                st.dataframe(result.sort_values("net_r",ascending=False),hide_index=True)
+            st.download_button("Export training optimization",result.to_csv(index=False),"geometry_training_optimization.csv")
 
 def validation_page():
     st.header("Step 3 · Strategy validation")

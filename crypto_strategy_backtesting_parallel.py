@@ -596,6 +596,12 @@ def main():
                 for source in sorted(Path(__file__).resolve().parent.glob("*.py")):
                     digest.update(source.name.encode())
                     digest.update(source.read_bytes())
+                def report_hash(path):
+                    h=hashlib.sha256()
+                    with path.open("rb") as handle:
+                        for chunk in iter(lambda:handle.read(1024*1024),b""):
+                            h.update(chunk)
+                    return h.hexdigest()
                 identity=digest.hexdigest()
                 run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
                 stop_file=run_root/"STOP"
@@ -621,7 +627,7 @@ def main():
                         except (OSError,ValueError):
                             saved={}
                     manifest=saved.get("reports",{})
-                    if saved and manifest and all((report_dir/name).is_file() and hashlib.sha256((report_dir/name).read_bytes()).hexdigest()==sha for name,sha in manifest.items()):
+                    if saved and manifest and all((report_dir/name).is_file() and report_hash(report_dir/name)==sha for name,sha in manifest.items()):
                         outcomes.append({k:v for k,v in saved.items() if k!="reports"})
                         st.info("Previously completed timeframe; reports remain on disk.")
                         context.pop(tf,None)
@@ -660,7 +666,7 @@ def main():
                         for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital"):
                             st.session_state.pop(key,None)
                     temp=checkpoint.with_suffix(".tmp")
-                    manifest={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in report_dir.glob("*.csv")}
+                    manifest={p.name:report_hash(p) for p in report_dir.glob("*.csv")}
                     temp.write_text(json.dumps(dict(outcomes[-1],reports=manifest)),encoding="utf-8")
                     temp.replace(checkpoint)
                     del frame,found

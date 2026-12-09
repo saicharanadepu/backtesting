@@ -172,8 +172,9 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                             candidate[f"tp{k}_price"]=target["price"]
                     state["active"]=candidate
                     break
+            # Persist each processed candle, including newly opened or updated positions.
+            checkpoint()
             if closed_trade or (i-first_index+1)%100==0:
-                checkpoint()
                 if progress: progress(resolved,limit)
                 if scan_progress: scan_progress(t, resolved, limit)
         batch=state["trades"][initial:]

@@ -10,8 +10,13 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
     prev=np.r_[c[:1],c[:-1]]
     atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).shift(1).rolling(14).mean().to_numpy()
     prior=pd.Series(v).shift(1).rolling(20).median().to_numpy()
+    # Simulate once, rather than rebuilding full candle arrays per formation.
+    indexed=found.reset_index(drop=True).copy()
+    indexed["pattern"]=[str(i) for i in range(len(indexed))]
+    candidates=simulate_entries(frame,indexed)
+    groups={k:g for k,g in candidates.groupby(["pattern","method","signal_at","side"])}
     ledgers=[]; decisions=[]
-    for f in found.to_dict("records"):
+    for formation_id,f in enumerate(found.to_dict("records")):
         events=[("Early",f["detected_at"],f["side"]),("Breakout",f["breakout_at"],f["breakout_side"]),("Retest",f["retest_at"],f["breakout_side"])]
         events=sorted((e for e in events if pd.notna(e[1]) and pd.notna(e[2]) and e[2] in (-1,1) and e[1]>=f["detected_at"]),key=lambda e:e[1])
         for method,ts,side in events:
@@ -21,12 +26,25 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
             momentum=side*(c[i]-c[i-3])/atr[i]
             rejection=(c[i]-l[i] if side==1 else h[i]-c[i])/max(h[i]-l[i],1e-12)
             structure=(rejection>=.7 if method=="Early" else body>=body_min)
+            if method=="Retest":
+                b=int(np.searchsorted(t,f["breakout_at"])) if pd.notna(f["breakout_at"]) else -1
+                if b<0 or b>=i or t[b]!=f["breakout_at"]:
+                    structure=False
+                else:
+                    # Breakout candle close is a proxy for the reclaimed level.
+                    level=c[b]
+                    touch=(l[i]<=level+.25*atr[i] if side==1 else h[i]>=level-.25*atr[i])
+                    hold=side*(c[i]-level)>=0
+                    pullback=v[b+1:i]
+                    contraction=len(pullback)>0 and np.median(pullback)<v[b]
+                    structure=structure and touch and hold and contraction
             accepted=structure and rv>=rvol_min and momentum>=momentum_min
             decisions.append(dict(pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"))
             if not accepted: continue
-            ledger=simulate_entries(frame,pd.DataFrame([f]))
-            ledger=ledger[(ledger.method==method)&(ledger.signal_at==ts)&(ledger.side==side)].copy()
-            if ledger.empty: continue
+            ledger=groups.get((str(formation_id),method,ts,side))
+            if ledger is None or ledger.empty: continue
+            ledger=ledger.copy()
+            ledger["pattern"]=f["pattern"]
             ledger["selected_method"]=method
             ledger["method"]="Adaptive"
             ledgers.append(ledger)

@@ -87,7 +87,7 @@ def filter_confirmations(trades,features,volume=0,momentum="OFF",body=0):
     if body: keep &= x.body_atr*x.side>=body
     return x.loc[keep]
 
-def adaptive_candidates(candles,formations,report,start,end,progress=None,cache=None):
+def adaptive_candidates(candles,formations,report,start,end,progress=None,cache=None,checkpoint=None):
     if report.empty: return pd.DataFrame()
     frame=candles[candles.timestamp<end].reset_index(drop=True)
     found=formations[(formations.detected_at>=start)&(formations.detected_at<end)]

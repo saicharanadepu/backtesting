@@ -269,6 +269,10 @@ def research_page():
     with st.expander("Timeframe performance dashboard",expanded=False):
         if st.checkbox("Load timeframe performance",key="load_timeframe_performance"):
             render_timeframe_performance()
+    from research_direction_ui import render_direction_performance
+    with st.expander("BUY / SELL performance intelligence",expanded=False):
+        if st.checkbox("Load direction comparison",key="load_direction_performance"):
+            render_direction_performance()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

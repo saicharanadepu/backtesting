@@ -265,6 +265,10 @@ def research_page():
     with st.expander("Persistent configuration history",expanded=False):
         if st.checkbox("Load configuration history",key="load_persistent_history"):
             render_configuration_history()
+    from research_timeframe_ui import render_timeframe_performance
+    with st.expander("Timeframe performance dashboard",expanded=False):
+        if st.checkbox("Load timeframe performance",key="load_timeframe_performance"):
+            render_timeframe_performance()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

@@ -10,6 +10,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
     if not np.isfinite(np.column_stack((h,l,c))).all() or np.any(h<l): raise ValueError("Invalid OHLC")
     prev=np.r_[c[0],c[:-1]] if len(c) else c
     atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).rolling(14).mean().to_numpy()
+    neg_l=-l; neg_h=-h; neg_c=-c
     highs=[]; lows=[]; seen=set(); results=[]
     for i in range(2*pivot,len(d)):
         j=i-pivot
@@ -30,7 +31,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
         # Candle-event scenarios use only prior completed boundaries.
         if i>=30:
             for side in (1,-1):
-                H,L,C=(h,l,c) if side==1 else (-l,-h,-c)
+                H,L,C=(h,l,c) if side==1 else (neg_l,neg_h,neg_c)
                 floor=min(L[i-20:i]); ceiling=max(H[i-20:i])
                 sweep=L[i]<floor<C[i]
                 narrow=ceiling-floor<5*a
@@ -40,7 +41,10 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                 if rejection: emit("Rejection Without Sweep",side,[i-20+int(np.argmin(L[i-20:i])),i],24)
                 if narrow and sweep: emit("Consolidation Fakeout",side,[i-20,i],24)
                 if sweep and C[i-1]<min(L[i-21:i-1]): emit("Bear Trap" if side==1 else "Bull Trap",side,[i-20,i-1,i],24)
-                if br and C[i-20]<C[i-30]: emit("Resistance to Support Flip" if side==1 else "Support to Resistance Flip",side,[i-30,i-20,i],50)
+                level=max(H[i-30:i-10])
+                crossed=[k for k in range(i-10,i) if C[k-1]<=level<C[k]]
+                if crossed and L[i]>=level-.5*a and L[i]<=level+.3*a and C[i]>level+.2*a:
+                    emit("Resistance to Support Flip" if side==1 else "Support to Resistance Flip",side,[i-30+int(np.argmax(H[i-30:i-10])),crossed[0],i],50)
                 if C[i-6]-C[i-25]>2*a and max(H[i-5:i])-min(L[i-5:i])<3*a and C[i]>max(H[i-5:i]): emit("Bull Flag Continuation" if side==1 else "Bear Flag Continuation",side,[i-25,i-6,i],50)
                 if narrow and br: emit("Accumulation Breakout" if side==1 else "Distribution Breakdown",side,[i-20,i],24)
                 if br and atr[i-1]<.75*np.nanmedian(atr[i-25:i-1]): emit("Volatility Compression and Expansion",side,[i-25,i],50)
@@ -80,10 +84,21 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                             if shrink: emit("Falling Wedge",1,pts,w)
                             if abs(dh-dl)<a: both("Descending Channel")
                         if riseH and fallL and expand: both("Broadening Formation")
-                        if widths[1]>1.3*max(widths[0],widths[2]):
-                            emit("Diamond Bottom",1,pts,w); emit("Diamond Top",-1,pts,w)
+                        if widths[1]>1.3*max(widths[0],widths[2]) and U[1]>max(U[0],U[2])+.3*a and V[1]<min(V[0],V[2])-.3*a:
+                            origin=min(pts); earlier=max(0,origin-max(10,w//2))
+                            prior=c[origin]-c[earlier]
+                            if prior>2*a: emit("Diamond Top",-1,pts,w)
+                            elif prior< -2*a: emit("Diamond Bottom",1,pts,w)
                     if flatH: emit("Equal Highs",-1,u,w)
                     if flatL: emit("Equal Lows",1,v,w)
+            if i>=w+max(3,w//8):
+                handle=max(3,w//8); rim=i-handle
+                for direction in (1,-1):
+                    cup=direction*c[rim-w+1:rim+1]; tail=direction*c[rim:i+1]
+                    m=np.array([z.mean() for z in np.array_split(cup,5)])
+                    depth=min(m[0],m[4])-m[2]; pull=tail[0]-min(tail)
+                    if m[0]>m[1]>m[2]<m[3]<m[4] and depth>2*a and abs(m[0]-m[4])<a and .15*depth<=pull<=.5*depth and tail[-1]>min(tail)+.2*a:
+                        emit("Cup and Handle" if direction==1 else "Inverse Cup and Handle",direction,[rim-w+1,rim-w+1+int(np.argmin(cup)),rim,rim+int(np.argmin(tail)),i],w)
             if i>=w:
                 segments=np.array_split(c[i-w+1:i+1],5)
                 means=np.array([x.mean() for x in segments])
@@ -92,9 +107,9 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
                     if m[0]>m[1]>m[2]<m[3]<m[4] and min(m[0],m[4])-m[2]>2*a and abs(m[0]-m[4])<a:
                         pts=[i-w+1+int(k*(w-1)/4) for k in range(5)]
                         emit("Rounded Bottom" if side==1 else "Rounded Top",side,pts,w)
-                        if side*(c[i]-c[i-3])<0 and side*c[i]>m[2]+a:
-                            emit("Cup and Handle" if side==1 else "Inverse Cup and Handle",side,pts,w)
-            for side,peaks,troughs,price,opposite in ((1,lows,highs,-l,h),(-1,highs,lows,h,-l)):
+                        # Handle must follow the right rim, not be part of the cup itself.
+                        pass
+            for side,peaks,troughs,price,opposite in ((1,lows,highs,neg_l,h),(-1,highs,lows,h,neg_l)):
                 p=[x for x in peaks[-100:] if x>=i-w]
                 q=[x for x in troughs[-100:] if x>=i-w]
                 if len(p)>=2 and p[-1]==j:

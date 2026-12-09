@@ -472,6 +472,26 @@ def main():
     if st.session_state.get("execution_cancel") is not None and st.session_state.execution_cancel.is_set():
         st.info("Stop requested. Start again with identical settings to resume saved checkpoints.")
     geometry_only = st.checkbox("Pattern geometry testing only (no trades)", value=False)
+    if geometry_only and "geometry_review" in st.session_state:
+        import plotly.graph_objects as go
+        review, candles=st.session_state["geometry_review"]
+        st.subheader("Pattern validation — last completed scan")
+        pattern=st.selectbox("Pattern to inspect",sorted(review.pattern.unique()))
+        subset=review[review.pattern==pattern].reset_index(drop=True)
+        number=st.number_input("Formation number",min_value=1,max_value=len(subset),value=1,step=1,key="geometry_review_number_"+pattern)
+        record=subset.iloc[int(number)-1]
+        anchors=record.swing_indices
+        left=max(0,min(anchors)-10); right=min(len(candles),max(anchors)+15)
+        view=candles.iloc[left:right]
+        dates=pd.to_datetime(view.timestamp,unit="s",utc=True)
+        fig=go.Figure(go.Candlestick(x=dates,open=view.open,high=view.high,low=view.low,close=view.close,name="Candles"))
+        points=candles.iloc[anchors]
+        fig.add_scatter(x=pd.to_datetime(points.timestamp,unit="s",utc=True),y=points.close,mode="markers",name="Geometry anchor candles (close)",marker=dict(size=9,color="orange"))
+        fig.update_layout(xaxis_rangeslider_visible=False,height=550)
+        st.plotly_chart(fig,use_container_width=True)
+        st.write({"Window":int(record.window),"Duration":int(record.duration_bars),"Direction":int(record.side)})
+        st.download_button("Export last completed scan",review.to_csv(index=False),"pattern_geometry_results.csv","text/csv",key="geometry_review_export")
+
     if st.button("Run pattern testing" if geometry_only else "Run backtest", type="primary", width="stretch",
                  disabled=(not geometry_only and (not selected_ids or (htf_enabled and not confirmation_frames)))):
         try:
@@ -573,6 +593,12 @@ def main():
                 st.bar_chart(counts)
                 st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                 st.dataframe(found,hide_index=True)
+                st.caption("Side 0 means direction-neutral geometry; +1 bullish, -1 bearish.")
+                if not found.empty:
+                    import plotly.graph_objects as go
+                    # Persist the scan for interactive inspection on subsequent reruns.
+                    st.session_state["geometry_review"]=(found,frame)
+
                 st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()

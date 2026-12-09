@@ -624,6 +624,15 @@ def main():
                     trades.to_csv(output/"geometry_entry_trades.csv",index=False)
                     summary.to_csv(output/"geometry_entry_summary.csv",index=False)
                     st.success(f"Both trade reports saved to {output}")
+                    from local_geometry_entries import compare_risk
+                    with st.spinner("V9: testing 12 structural risk settings"):
+                        risk_report=compare_risk(frame,found)
+                    risk_report.to_csv(output/"geometry_risk_comparison.csv",index=False)
+                    st.session_state["geometry_risk_report"]=risk_report
+                    st.subheader("V9 structural risk comparison")
+                    st.dataframe(risk_report,hide_index=True)
+                    st.download_button("Export V9 risk comparison",risk_report.to_csv(index=False),"geometry_risk_comparison.csv","text/csv",key="risk_immediate")
+
 
 
                 return

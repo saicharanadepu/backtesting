@@ -157,6 +157,19 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         write_batch(checkpoint,batch)
         stop_rows.extend(batch)
     save("adaptive_v2_stop_training",pd.DataFrame(stop_rows))
+    # V3 is a separate executable experiment, not a replacement for research signals.
+    v3,v3_audit=adaptive_entries(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache)
+    save("adaptive_v3_trades",v3)
+    save("adaptive_v3_decisions",v3_audit)
+    v3_rows=[]
+    if not v3.empty:
+        scoped=v3[(v3.signal_at>=start)&(v3.exit_at<end)]
+        for (name,side),g in scoped.groupby(["pattern","side"]):
+            v3_rows.append(dict(pattern=name,method="Adaptive V3",side=int(side),rvol_min=1.2,body_min=.5,momentum_min=.25,buffer_atr=.25,rr=2.,execution_policy="single_position",policy_hash=adaptive_hash,qualification="EXPERIMENTAL",**metrics(g)))
+        detail,summary=diagnose(scoped)
+        save("adaptive_v3_failure_details",detail)
+        save("adaptive_v3_failure_summary",summary)
+    capture_training(pd.DataFrame(v3_rows),tf,baseline_scope,"ADAPTIVE-ENTRY-V3")
     adaptive_cache.clear()
 
 

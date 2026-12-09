@@ -31,9 +31,9 @@ from smc_monitor import FRAMES
 
 DEFAULT_RESULTS = Path.home() / "CryptoBacktesting" / "btc_results.sqlite3"
 
-def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both"):
+def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both", max_trades=250):
     """Run one base model, preserving state between nonoverlapping batches."""
-    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not 1<=limit<=250 or start>=end:
+    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not isinstance(max_trades,int) or not 1<=max_trades<=10000 or not 1<=limit<=max_trades or start>=end:
         raise ValueError("Invalid batch settings")
     if direction not in ("Both","BUY","SELL"): raise ValueError("Unsupported direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
@@ -68,14 +68,14 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
-    key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"
+    key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS state (scope TEXT PRIMARY KEY, payload TEXT NOT NULL)")
         saved=conn.execute("SELECT payload FROM state WHERE scope=?",(key,)).fetchone()
         expected_payload=saved[0] if saved else None
         state=json.loads(saved[0]) if saved else dict(cursor=start-step,active=None,trades=[],batches=[])
         completed=sum(row["status"] in ("SL","TP2") for row in state["trades"])
-        remaining=max(0,250-completed)
+        remaining=max(0,max_trades-completed)
         if not state.get("pending_batch") and (remaining==0 or state["cursor"]>=end-step):
             return dict(strategy=sid,batch=[],cumulative=state["trades"],active=state["active"],resolved=0,exhausted=state["cursor"]>=end-step,target_reached=remaining==0)
         limit=min(limit,remaining)
@@ -182,4 +182,4 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             state.pop("pending_batch",None)
             state["batches"].append(dict(resolved=resolved,first=initial,last=len(state["trades"]),cursor=state["cursor"]))
         checkpoint()
-    return dict(strategy=sid,batch=batch,cumulative=state["trades"],active=state["active"],resolved=resolved,exhausted=state["cursor"]>=end-step,target_reached=completed+resolved>=250,cancelled=cancelled)
+    return dict(strategy=sid,batch=batch,cumulative=state["trades"],active=state["active"],resolved=resolved,exhausted=state["cursor"]>=end-step,target_reached=completed+resolved>=max_trades,cancelled=cancelled)

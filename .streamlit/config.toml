@@ -5,6 +5,6 @@ maxMessageSize = 1024
 [theme]
 base = "light"
 primaryColor = "#16834B"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5F9"
+backgroundColor = "#E2E8F0"
+secondaryBackgroundColor = "#CBD5E1"
 textColor = "#172334"

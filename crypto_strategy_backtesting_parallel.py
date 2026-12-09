@@ -215,11 +215,15 @@ def main():
     st.caption("LOCAL V13 | Three-step research workflow")
     st.caption("Local historical research • no production ledger writes • closed-candle execution")
 
-    page = st.radio("Workspace", ["Step 1 · Data & patterns", "Step 2 · Strategy research", "Step 3 · Validation", "Run backtest", "Results dashboard", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    page = st.radio("Workspace", ["Step 1 · Data & patterns", "Step 2 · Strategy research", "Step 3 · Validation", "Run backtest", "Results dashboard", "Patterns & Learning", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
     st.divider()
     if page in ("Step 2 · Strategy research","Step 3 · Validation"):
         from geometry_workflow_ui import research_page,validation_page
         (research_page if page.startswith("Step 2") else validation_page)()
+        return
+    if page == "Patterns & Learning":
+        from pattern_learning_ui import render
+        render()
         return
     if page == "BTC Notes":
         from btc_notes_ui import render

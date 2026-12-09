@@ -1,4 +1,8 @@
 import json
+import numpy as np
+import os
+import tempfile
+import uuid
 from pathlib import Path
 from datetime import date
 import pandas as pd
@@ -116,6 +120,19 @@ def validation_page():
     st.subheader("V13 frozen strategy validation")
     from local_geometry_validation import freeze,validate
     registry_path=Path.home()/".btc_backtesting"/"geometry_reports"/"v13_frozen_registry.json"
+    if registry_path.exists():
+        try:
+            existing=json.loads(registry_path.read_text(encoding="utf-8"))
+            if not isinstance(existing,dict) or existing.get("schema")!=13 or not isinstance(existing.get("configs"),list):
+                st.error("Registry format is invalid. Preserve the file and inspect it before continuing.")
+                return
+        except (json.JSONDecodeError,UnicodeDecodeError):
+            backup=registry_path.with_name(registry_path.name+".corrupt-"+uuid.uuid4().hex)
+            if st.button("Recover incomplete registry",key="v13_recover"):
+                registry_path.rename(backup)
+                st.rerun()
+            st.warning("Incomplete registry detected. Recover it before freezing again; the original will be preserved as a backup.")
+            return
     train_start=st.date_input("Training start",date(2021,1,1),key="v13_train_start")
     train_end=st.date_input("Training end (exclusive)",date(2022,1,1),key="v13_train_end")
     def utc_seconds(day):
@@ -128,8 +145,17 @@ def validation_page():
                 raise ValueError("Scan must cover the entire training period")
             registry=freeze(details,utc_seconds(train_start),utc_seconds(train_end))
             registry_path.parent.mkdir(parents=True,exist_ok=True)
-            with registry_path.open("x",encoding="utf-8") as handle:
-                json.dump(registry,handle,indent=2,allow_nan=False)
+            def encode_scalar(value):
+                if isinstance(value,np.generic): return value.item()
+                raise TypeError(f"Unsupported registry value: {type(value).__name__}")
+            payload=json.dumps(registry,indent=2,allow_nan=False,default=encode_scalar)
+            with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=registry_path.parent,delete=False) as handle:
+                temp_path=Path(handle.name)
+                handle.write(payload)
+            try:
+                os.link(temp_path,registry_path)
+            finally:
+                temp_path.unlink(missing_ok=True)
             st.success(f"Frozen {len(registry['configs'])} configurations")
         except Exception as exc: st.exception(exc)
     if registry_path.exists():

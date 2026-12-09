@@ -156,6 +156,52 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
 
     stage(9,"Research complete. Open Results for reports or Patterns for historical examples.")
 
+def evolution_dashboard(selected,scope):
+    import hashlib
+    st.subheader("Strategy evolution")
+    root=selected.parent
+    history=[]
+    for run in sorted(root.iterdir()):
+        meta=run/"research_scope.json"
+        if not meta.is_file(): continue
+        try: info=json.loads(meta.read_text())
+        except (OSError,ValueError): continue
+        if any(info.get(k)!=scope.get(k) for k in ("pattern","start","end")): continue
+        for p in sorted(run.glob("*/geometry_entry_trades_*.csv")):
+            try: d=pd.read_csv(p)
+            except (OSError,pd.errors.EmptyDataError,pd.errors.ParserError): continue
+            if not {"status","net_r"}.issubset(d.columns): continue
+            x=pd.to_numeric(d.loc[d.status!="CENSORED","net_r"],errors="coerce").dropna()
+            history.append({"Version":run.name[:12],"Timeframe":p.parent.name,"Closed":len(x),"Win %":100*(x>0).mean() if len(x) else None,"Loss %":100*(x<0).mean() if len(x) else None,"Net R":x.sum(),"Saved UTC":pd.Timestamp(p.stat().st_mtime,unit="s",tz="UTC").isoformat()})
+    if history:
+        hist=pd.DataFrame(history).sort_values("Saved UTC")
+        st.caption("Same pattern and date range; version identifies a saved run, not proof of identical candle data. Baseline only.")
+        st.dataframe(hist,hide_index=True,use_container_width=True)
+        st.download_button("Download evolution history",hist.to_csv(index=False),"strategy_evolution.csv",key="evolution_csv")
+    st.subheader("Configuration library")
+    tables=[]
+    for p in sorted(selected.glob("*/geometry_adaptive_*.csv")):
+        try: d=pd.read_csv(p)
+        except (OSError,pd.errors.EmptyDataError,pd.errors.ParserError): continue
+        if d.empty: continue
+        d["timeframe"]=p.parent.name
+        fields=["pattern","method","side","buffer_atr","nearest","rr","max_risk_atr","volume_threshold","momentum","body_atr","timeframe"]
+        d["configuration_id"]=[hashlib.sha256(json.dumps({k:row.get(k) for k in fields},sort_keys=True,default=str).encode()).hexdigest()[:16] for row in d.to_dict("records")]
+        tables.append(d)
+    if not tables:
+        st.info("Configuration results appear after full-year training.")
+        return
+    configs=pd.concat(tables,ignore_index=True)
+    cols=st.columns(3)
+    cols[0].metric("Tested",len(configs))
+    cols[1].metric("Training passed",int((configs.qualification=="TRAINING_PASS").sum()))
+    cols[2].metric("Timeframes",configs.timeframe.nunique())
+    st.dataframe(configs,hide_index=True,use_container_width=True)
+    st.download_button("Download all tested configurations",configs.to_csv(index=False),"tested_configurations.csv",key="all_configurations")
+    chosen=st.selectbox("Configuration to export",range(len(configs)),format_func=lambda i:f"{configs.iloc[i].configuration_id} · {configs.iloc[i].timeframe} · {configs.iloc[i].method}",key="config_export_select")
+    record=json.loads(configs.iloc[chosen].to_json())
+    st.download_button("Download selected configuration (JSON)",json.dumps({"run":selected.name,"scope":scope,"stage":"training","configuration":record},indent=2),"configuration_"+record["configuration_id"]+".json",key="single_config_json")
+
 def download_all_reports():
     import io, zipfile, json
     root=Path.home()/".btc_backtesting"/"geometry_reports"
@@ -188,6 +234,8 @@ def download_all_reports():
             rows.append({"Timeframe":tf,"Side":side,"Status":"Baseline saved","Closed":n,"Wins":wins,"Losses":losses,"Win %":round(100*wins/n,2) if n else None,"Loss %":round(100*losses/n,2) if n else None,"Flat":int((net==0).sum()),"Net R":round(net.sum(),2),"PF":round(net[net>0].sum()/abs(net[net<0].sum()),2) if losses else None})
     st.caption("Baseline results after costs; timeout exits included by realized P&L. Not optimized or qualified.")
     st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+    with st.expander("Evolution history and downloadable configurations",expanded=True):
+        evolution_dashboard(selected,scope)
     st.caption(f"{len(files)} saved CSV reports across the selected run. Frozen registries are included separately; incomplete runs may contain partial reports.")
     if st.button("Prepare all reports (ZIP)",key="prepare_report_bundle"):
         buf=io.BytesIO()

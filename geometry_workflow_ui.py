@@ -170,6 +170,22 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         save("adaptive_v3_failure_details",detail)
         save("adaptive_v3_failure_summary",summary)
     capture_training(pd.DataFrame(v3_rows),tf,baseline_scope,"ADAPTIVE-ENTRY-V3")
+    from adaptive_trailing import replay
+    trail_hash=hashlib.sha256(Path(__file__).with_name("adaptive_trailing.py").read_bytes()).hexdigest()
+    trail_rows=[]
+    for mode in ("breakeven","atr","structure","progressive"):
+        check_cancel()
+        trail=replay(frame,v3,mode)
+        save("adaptive_v4_"+mode+"_trades",trail)
+        if trail.empty: continue
+        scoped=trail[(trail.signal_at>=start)&(trail.exit_at<end)]
+        batch=[]
+        for (name,side),g in scoped.groupby(["pattern","side"]):
+            batch.append(dict(pattern=name,method="Adaptive V4",side=int(side),trail_mode=mode,entry_policy="matched_v3",rr=2.,fee=.001,slippage=.0005,horizon=80,policy_hash=adaptive_hash,trail_hash=trail_hash,qualification="EXPERIMENTAL",**metrics(g)))
+        capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V4")
+        trail_rows.extend(batch)
+    save("adaptive_v4_trailing_comparison",pd.DataFrame(trail_rows))
+
     adaptive_cache.clear()
 
 

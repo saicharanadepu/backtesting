@@ -33,3 +33,53 @@ def optimize(candles,formations,start,end,progress=None):
                     rows.append(dict(pattern=pattern,method=method,side=side,market=market,experiment=experiment,buffer_atr=buffer,nearest=nearest,rr=rr,max_risk_atr=cap,**m,qualification=reason))
     if progress: progress(len(settings),len(settings))
     return pd.DataFrame(rows)
+
+def confirmation_features(frame):
+    c=frame.close.astype(float)
+    delta=c.diff()
+    gain=delta.clip(lower=0).rolling(14).mean()
+    loss=(-delta.clip(upper=0)).rolling(14).mean()
+    rsi=100*gain/(gain+loss).where(gain+loss>0)
+    prev=c.shift(1)
+    atr=pd.concat([frame.high-frame.low,(frame.high-prev).abs(),(frame.low-prev).abs()],axis=1).max(axis=1).rolling(14).mean()
+    v=frame.volume.astype(float)
+    rv=v/v.shift(1).rolling(20).median().replace(0,np.nan)
+    return pd.DataFrame({"rvol":rv.to_numpy(),"rsi":rsi.to_numpy(),"body_atr":((c-frame.open)/atr.replace(0,np.nan)).to_numpy()},index=frame.timestamp.to_numpy())
+
+def filter_confirmations(trades,features,volume=0,momentum="OFF",body=0):
+    x=trades.copy()
+    for col in features: x[col]=x.signal_at.map(features[col])
+    keep=pd.Series(True,index=x.index)
+    if volume: keep &= x.rvol>=volume
+    if momentum=="RSI": keep &= ((x.side==1)&(x.rsi>=55))|((x.side==-1)&(x.rsi<=45))
+    if body: keep &= x.body_atr*x.side>=body
+    return x[keep]
+
+def adaptive_candidates(candles,formations,report,start,end,progress=None):
+    if report.empty: return pd.DataFrame()
+    frame=candles[candles.timestamp<end].reset_index(drop=True)
+    found=formations[(formations.detected_at>=start)&(formations.detected_at<end)]
+    features=confirmation_features(frame)
+    # Include baseline and up to two strongest alternatives per pattern/method/side.
+    ranked=report[report.market=="ALL"].copy()
+    ranked=ranked[ranked.closed>=100].sort_values(["net_r","profit_factor"],ascending=False)
+    keys=["pattern","method","side"]
+    picks=pd.concat([ranked.groupby(keys).head(2),ranked[ranked.experiment=="baseline"]]).drop_duplicates(keys+["buffer_atr","nearest","rr","max_risk_atr"])
+    rows=[]
+    groups=list(picks.groupby(["buffer_atr","nearest","rr"]))
+    filters=[(0,"OFF",0)]+[(v,"OFF",0) for v in (1,1.2,1.5,2,3)]+[(0,"RSI",0)]+[(0,"OFF",b) for b in (.25,.5,.75,1)]+[(1.5,"RSI",.5)]
+    for i,((buffer,nearest,rr),configs) in enumerate(groups):
+        if progress: progress(i,len(groups))
+        trades=simulate_entries(frame,found,buffer=float(buffer),nearest=bool(nearest),rr=float(rr))
+        trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
+        grouped=trades.groupby(keys)
+        for cfg in configs.to_dict("records"):
+            try: g=grouped.get_group(tuple(cfg[k] for k in keys))
+            except KeyError: continue
+            g=g[g.risk_atr<=cfg["max_risk_atr"]]
+            for v,m,b in filters:
+                stats=metrics(filter_confirmations(g,features,v,m,b))
+                status="TRAINING_PASS" if stats["closed"]>=100 and stats["net_r"]>0 and stats["profit_factor"]>=1.2 else "INSUFFICIENT_TRADES" if stats["closed"]<100 else "NONPOSITIVE_NET" if stats["net_r"]<=0 else "LOW_PROFIT_FACTOR"
+                rows.append(dict({k:cfg[k] for k in keys+["buffer_atr","nearest","rr","max_risk_atr"]},volume_threshold=v,momentum=m,body_atr=b,**stats,qualification=status))
+    if progress: progress(len(groups),max(1,len(groups)))
+    return pd.DataFrame(rows)

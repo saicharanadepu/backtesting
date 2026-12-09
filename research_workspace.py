@@ -6,20 +6,10 @@ from research_registry import ResearchRegistry
 def overview():
     registry=ResearchRegistry()
     st.caption("Local registry: "+str(registry.path))
-    from research_migration import recover_saved_reports
-    if "rw_recovery" not in st.session_state or st.button("Refresh saved reports",key="rw_recover"):
-        with st.spinner("Recovering saved research reports..."):
-            st.session_state["rw_recovery"]=recover_saved_reports(registry)
-    recovery=st.session_state["rw_recovery"]
-    if recovery:
-        with st.expander("Historical recovery details"):
-            st.dataframe(pd.DataFrame(recovery),hide_index=True)
-        errors=sum(r["status"]!="Recovered" for r in recovery)
-        if errors: st.warning(f"{errors} report(s) could not be recovered. See recovery details.")
     runs=registry.results()
     configs=registry.configurations()
     if not configs:
-        st.info("No registered configurations yet. Open History and import saved training reports. Existing CSV reports are not automatically registered.")
+        st.info("Fresh research workspace. Run a new experiment in Fine-tuning. Historical imports are optional and available in History.")
         return
     strategy=st.selectbox("Strategy",sorted({r["strategy"] for r in configs}),key="rw_strategy")
     selected=[r for r in runs if r["strategy"]==strategy]

@@ -33,7 +33,7 @@ DEFAULT_RESULTS = Path.home() / "CryptoBacktesting" / "btc_results.sqlite3"
 
 def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both"):
     """Run one base model, preserving state between nonoverlapping batches."""
-    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not 1<=limit<=500 or start>=end:
+    if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not 1<=limit<=250 or start>=end:
         raise ValueError("Invalid batch settings")
     if direction not in ("Both","BUY","SELL"): raise ValueError("Unsupported direction")
     if timeframe not in FRAMES: raise ValueError("Unsupported timeframe")
@@ -75,7 +75,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
         expected_payload=saved[0] if saved else None
         state=json.loads(saved[0]) if saved else dict(cursor=start-step,active=None,trades=[],batches=[])
         completed=sum(row["status"] in ("SL","TP2") for row in state["trades"])
-        remaining=max(0,500-completed)
+        remaining=max(0,250-completed)
         if not state.get("pending_batch") and (remaining==0 or state["cursor"]>=end-step):
             return dict(strategy=sid,batch=[],cumulative=state["trades"],active=state["active"],resolved=0,exhausted=state["cursor"]>=end-step,target_reached=remaining==0)
         limit=min(limit,remaining)
@@ -181,4 +181,4 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             state.pop("pending_batch",None)
             state["batches"].append(dict(resolved=resolved,first=initial,last=len(state["trades"]),cursor=state["cursor"]))
         checkpoint()
-    return dict(strategy=sid,batch=batch,cumulative=state["trades"],active=state["active"],resolved=resolved,exhausted=state["cursor"]>=end-step,target_reached=completed+resolved>=500,cancelled=cancelled)
+    return dict(strategy=sid,batch=batch,cumulative=state["trades"],active=state["active"],resolved=resolved,exhausted=state["cursor"]>=end-step,target_reached=completed+resolved>=250,cancelled=cancelled)

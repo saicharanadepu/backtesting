@@ -481,6 +481,16 @@ def main():
     geometry_only = page == "Step 1 · Data & patterns"
     geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=[entry_tf],key="geometry_frames_selector") if geometry_only else [entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
+    if geometry_only:
+        def request_geometry_stop():
+            active=st.session_state.get("geometry_stop_path")
+            if active:
+                Path(active).touch()
+                st.session_state["geometry_stop_requested"]=True
+        st.button("Stop research",on_click=request_geometry_stop,key="geometry_stop_button",disabled=False)
+        if st.session_state.get("geometry_stop_requested"):
+            st.info("Stop requested. Enable Resume and start again to reuse saved work.")
+
     if geometry_only and not geometry_frames:
         st.warning("Select at least one research timeframe.")
         return
@@ -607,9 +617,12 @@ def main():
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
                 stop_file.unlink(missing_ok=True)
+                st.session_state["geometry_stop_path"]=str(stop_file)
+                st.session_state["geometry_stop_requested"]=False
                 st.caption(f"To stop safely, create an empty file named STOP in {run_root}")
                 def check_cancel():
                     if stop_file.exists():
+                        st.session_state.pop("geometry_stop_path",None)
                         st.warning("Stop requested. Completed timeframes remain saved.")
                         st.stop()
                 context=build_context(run_data)
@@ -672,6 +685,7 @@ def main():
                     del frame,found
                     gc.collect()
                     overall.progress((idx+1)/len(geometry_frames))
+                st.session_state.pop("geometry_stop_path",None)
                 st.dataframe(pd.DataFrame(outcomes),hide_index=True)
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()

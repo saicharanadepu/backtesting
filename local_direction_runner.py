@@ -137,6 +137,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                 htf=closed.get(higher[0]) if higher else None
                 peer_closed=None if peer is None else peer.iloc[:peer.timestamp.searchsorted(t+step-step,side='right')].tail(500)
                 biases=None
+                candidates=[]
                 for side in ((1,) if direction=="BUY" else (-1,) if direction=="SELL" else (1,-1)):
                     cache_key=(timeframe,model,t,side,use_volume)
                     if signal_cache is not None and cache_key in signal_cache:
@@ -185,9 +186,16 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         noise=float(closes.diff().abs().iloc[-20:].sum())
                         efficiency=change/noise if noise>0 else 0.0
                         candidate["market_regime"]="UP" if efficiency>=.25 else "DOWN" if efficiency<=-.25 else "SIDEWAYS"
-                        state.setdefault("seen_setups",[]).append(setup_id)
+                        candidates.append(candidate)
+                    else:
+                        state["active"]=candidate
+                        break
+                if model in PA_MODELS and len(candidates)==1:
+                    candidate=candidates[0]
+                    state.setdefault("seen_setups",[]).append(candidate["setup_id"])
                     state["active"]=candidate
-                    break
+                elif model in PA_MODELS and len(candidates)>1:
+                    state["direction_conflicts"]=state.get("direction_conflicts",0)+1
             # Persist each processed candle, including newly opened or updated positions.
             checkpoint()
             if closed_trade or (i-first_index+1)%100==0:

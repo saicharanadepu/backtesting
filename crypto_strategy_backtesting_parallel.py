@@ -500,7 +500,7 @@ def main():
         st.write({"Window":int(record.window),"Duration":int(record.duration_bars),"Direction":int(record.side)})
         st.download_button("Export last completed scan",review.to_csv(index=False),"pattern_geometry_results.csv","text/csv",key="geometry_review_export")
 
-    if st.button("Run pattern testing" if geometry_only else "Run backtest", type="primary", width="stretch",
+    if st.button("Run complete pattern analysis" if geometry_only else "Run backtest", type="primary", width="stretch",
                  disabled=(not geometry_only and (not selected_ids or (htf_enabled and not confirmation_frames)))):
         try:
             if common_step != 60:
@@ -607,7 +607,13 @@ def main():
                 st.session_state["geometry_review"]=(found,frame)
                 st.session_state["geometry_step"]=step
                 st.session_state["geometry_run_label"]=f"BTC · {entry_tf} · {start_date} to {end_date}"
-                st.success("Step 1 complete. Open Step 2 to research this scan.")
+                for key in ("v13_registry_path","v13_validation_2022_2025","v13_validation_2026"):
+                    st.session_state.pop(key,None)
+                from geometry_workflow_ui import run_pipeline
+                if not found.empty:
+                    run_pipeline(found,frame,step,start_ts,end_ts,entry_tf)
+                else:
+                    st.warning("No formations detected; research skipped.")
 
                 st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
                 if geometry_trades:

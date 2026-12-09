@@ -77,6 +77,10 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     audit=audit_patterns(found)
     diagnostics=diagnose_trades(frame,details[details.stop_version=="V8"])
     save("geometry_pattern_audit",audit)
+    from local_pattern_context import pattern_context
+    context_report=pattern_context(frame,found)
+    save("geometry_pattern_context",context_report)
+    st.session_state["geometry_pattern_context"]=context_report
     save("geometry_trade_diagnostics",diagnostics)
     st.session_state["geometry_diagnostics"]=(audit,diagnostics)
     st.session_state.pop("geometry_optimization",None)

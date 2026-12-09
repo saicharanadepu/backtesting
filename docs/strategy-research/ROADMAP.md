@@ -1,4 +1,4 @@
-# Automated Strategy Research & Optimization Program
+# Project BTC — Automated Strategy Research & Optimization Program
 
 Status: Planning; no implementation stages certified complete.
 Scope: BTC first, 39 patterns, 15m pilot, BUY/SELL independently. Preserve existing strategies and configurations.
@@ -11,7 +11,7 @@ Scope: BTC first, 39 patterns, 15m pilot, BUY/SELL independently. Preserve exist
 - [ ] 05 Independent validation: six-month development window, chronological walk-forward validation, untouched holdout, then broader 1/3/5/10-year coverage where reliable instrument data exists. Account for multiple testing, fees, slippage and sample uncertainty.
 - [ ] 06 Regression protection: immutable champion configurations, compare challengers on identical data, reject regressions, preserve rollback.
 - [ ] 07 Expand to remaining 38 patterns, one at a time; audit overlap; record rejected patterns rather than force profitability.
-- [ ] 08 Expand across configured timeframes; independently validate each side/regime/timeframe.
+- [ ] 08 Complete remaining timeframes in strict order: 30m, 1h, 4h, 1D, 1W; repeat the full 39-strategy research and validation cycle before advancing.
 - [ ] 09 Strategy selection and portfolio simulation: causal regime routing, no-trade option, correlated exposure and duplicate signal controls.
 - [ ] 10 Forward paper trading, drift monitoring and final review before any live deployment.
 
@@ -30,3 +30,15 @@ Keep raw reports separately; export configurations and retain historical version
 - Current action: Stage 01; recover reports and verify comparable baseline before further optimization.
 
 Update this roadmap and per-strategy summaries after every completed stage. Documentation only; no runtime changes.
+
+## Project BTC timeframe tracker
+| Timeframe | Strategies reviewed | Status |
+|---|---:|---|
+| 15m | 0/39 certified complete | In progress: Strategy 01, audit |
+| 30m | 0/39 | Pending |
+| 1h | 0/39 | Pending |
+| 4h | 0/39 | Pending |
+| 1D | 0/39 | Pending |
+| 1W | 0/39 | Pending |
+
+Research order is timeframe-first: finish all 39 strategy decisions (validated or rejected) at each timeframe before advancing. Each timeframe has independent BUY/SELL and regime results, configuration history and completion evidence. Total: 234 strategy/timeframe combinations, each with six primary side/regime scenarios. Reuse shared infrastructure, not unvalidated parameters.

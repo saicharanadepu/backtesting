@@ -605,7 +605,7 @@ def main():
                     frame["status"]=frame["status"].replace({"TP2":"PASS","SL":"FAIL"})
                     frame["Direction"]=frame.get("side",pd.Series(index=frame.index,dtype=str)).replace({"Long":"BUY","Short":"SELL"})
                     frame["Signal UTC"]=pd.to_datetime(frame.get("signal_close",pd.Series(index=frame.index,dtype=float)),unit="s",utc=True,errors="coerce")
-                    cols={"Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","status":"Outcome","net_r":"Net R"}
+                    cols={"Direction":"Direction","Signal UTC":"Signal UTC","reference_entry":"Entry (reference)","stop":"SL","tp2_price":"TP","entry_reason":"Why trade","entry_method":"Entry method","rvol":"RVOL","market_regime":"Regime","mfe_r":"MFE (R)","mae_r":"MAE (R)","rca_hypotheses":"Potential failure causes","post_stop_bars":"Post-stop candles checked","post_stop_target_hit":"Target after SL","status":"Outcome","net_r":"Net R"}
                     child.dataframe(frame.reindex(columns=list(cols)).rename(columns=cols),hide_index=True,width="stretch")
                 elif row.get("Error"): child.error(row["Error"])
             for task in task_ids: render(task)
@@ -619,9 +619,19 @@ def main():
                 if state=="Running" and not out["resolved"]: raise RuntimeError("No checkpoint progress")
                 return {"Strategy":task,"Direction mode":side,"Resolved":w+l,"Wins":w,"Losses":l,"Win rate %":100*w/(w+l) if w+l else None,"Net R":sum(float(x.get("net_r") or 0) for x in rows),"State":state},[dict(x,Configuration=task) for x in rows]
             comparison_slot=st.empty()
+            rca_slot=st.empty()
             def publish():
                 rows=[row for group in trades.values() for row in group]
                 save_report(folder.name,meta,list(results.values()),rows)
+                from collections import Counter
+                failures=[x for x in rows if x.get("status")=="SL" and x.get("rca_hypotheses")]
+                counts=Counter(tag for x in failures for tag in x["rca_hypotheses"])
+                if counts:
+                    with rca_slot.container():
+                        st.subheader("Trade failure intelligence")
+                        st.caption("Potential causes can overlap; post-stop observation may be incomplete. Not proven causality.")
+                        st.metric("Failed trades with RCA",len(failures))
+                        st.bar_chart(pd.DataFrame(counts.items(),columns=["Hypothesis","Count"]).set_index("Hypothesis"))
                 if compare_pa:
                     from local_pa_comparison import compare_volume
                     comparison=[]; breakdown=[]

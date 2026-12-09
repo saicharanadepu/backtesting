@@ -1,7 +1,7 @@
 """Experimental adaptive policy; thresholds are hypotheses, not validated."""
 import numpy as np
 import pandas as pd
-from local_geometry_entries import simulate_entries
+from local_geometry_entries import simulate_entries, swing_structure_context
 from common_pattern_confirmations import PatternConfirmations
 
 def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None, filter_mode='control', start_at=None, direction=1, lookback=20, depth=.1, age=5, breakout_buffer=0., gate='all'):
@@ -27,6 +27,7 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             simulation_cache.clear()
             simulation_cache[key]=groups
     confirmations=PatternConfirmations(h,l,c,atr,lookback)
+    swing_context=swing_structure_context(frame)
     ledgers=[]; decisions=[]
     for formation_id,f in enumerate(found.to_dict("records")):
         events=[("Early",f["detected_at"],f["side"]),("Breakout",f["breakout_at"],f["breakout_side"]),("Retest",f["retest_at"],f["breakout_side"])]
@@ -68,18 +69,18 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             structure_ok=confirmations.breakout(i,side,breakout_buffer)
             checks={"sweep":sweep,"displacement":displacement,"volume":volume_ok,"structure":structure_ok}
             passed=all(checks.values()) if filter_mode=="combined" else True if filter_mode=="control" else checks[filter_mode]
-            # Confirmed swing levels: pivot must have two completed bars on its right.
-            swing_highs=[h[j] for j in range(max(2,i-lookback),i-2) if h[j]>max(h[j-2:j]) and h[j]>max(h[j+1:j+3])]
-            swing_lows=[l[j] for j in range(max(2,i-lookback),i-2) if l[j]<min(l[j-2:j]) and l[j]<min(l[j+1:j+3])]
-            level=(swing_highs[-1] if swing_highs else np.nan) if side==1 else (swing_lows[-1] if swing_lows else np.nan)
-            swing_break=bool(np.isfinite(level) and side*(c[i]-level)>breakout_buffer*atr[i] and side*(c[i-1]-level)<=breakout_buffer*atr[i])
+            # Reuse the original three-bar confirmed swing analyzer.
+            swing=swing_context.iloc[i]
+            level=swing.swing_high if side==1 else swing.swing_low
+            directional_events=("BULL_BOS","BULL_CHOCH","UP_BREAK") if side==1 else ("BEAR_BOS","BEAR_CHOCH","DOWN_BREAK")
+            swing_break=bool(swing.structure_event in directional_events and np.isfinite(level) and side*(c[i]-level)>breakout_buffer*atr[i])
             early_ok=sweep and rejection>=.85 and rv>=1.5 and momentum>=max(momentum_min,.5)
             breakout_ok=swing_break and displacement and volume_ok
             retest_ok=structure and momentum>=max(momentum_min,.5) and body>=.6
             family="early" if method=="Early" else "retest" if "Retest" in method else "breakout"
             method_ok={"early":early_ok,"breakout":breakout_ok,"retest":retest_ok}[family]
             gate_ok=gate not in ("all",family) or method_ok
-            checks.update(swing_break=swing_break,early_gate=early_ok,breakout_gate=breakout_ok,retest_gate=retest_ok)
+            checks.update(swing_structure=swing.swing_structure,structure_event=swing.structure_event,structure_scenario=swing.structure_scenario,swing_break=swing_break,early_gate=early_ok,breakout_gate=breakout_ok,retest_gate=retest_ok)
             accepted=accepted and passed and gate_ok
             ledger=groups.get((str(formation_id),method,ts,side))
             reason="Confirmed structure, volume and momentum" if accepted else ("Wait for next confirmed event: "+family if not gate_ok else "Confirmation threshold not met")

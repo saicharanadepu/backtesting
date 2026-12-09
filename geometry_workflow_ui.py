@@ -154,6 +154,41 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                 qualified["approval"]="PAPER_TRADING_REQUIRED"
                 save("adaptive_qualified_"+tf,qualified)
 
+    # Rolling six-month research within the existing workflow; legacy reports stay intact.
+    if report_dir is not None:
+        train_end=int((pd.Timestamp(start,unit="s",tz="UTC")+pd.DateOffset(months=6)).timestamp())
+        if end>=train_end:
+            from local_geometry_optimization import optimize, adaptive_candidates, SimulationCache, ExperimentCheckpoint
+            from local_adaptive_validation import evaluate, KEYS
+            status.write("Six-month research · training and independent validation")
+            cache=SimulationCache()
+            checkpoint=ExperimentCheckpoint(reports/"six_month_experiments")
+            def rolling_progress(n,total):
+                check_cancel()
+                progress.progress(min(1.,n/max(1,total)))
+            base=optimize(frame,found,start,train_end,rolling_progress,cache=cache,checkpoint=checkpoint)
+            save("six_month_training",base)
+            tuned=adaptive_candidates(frame,found,base,start,train_end,rolling_progress,cache=cache,checkpoint=checkpoint)
+            save("six_month_adaptive",tuned)
+            del cache
+            if not tuned.empty:
+                candidates=tuned[tuned.qualification=="TRAINING_PASS"].drop_duplicates(KEYS).copy()
+                candidates["candidate_id"]=range(len(candidates))
+                save("six_month_candidates",candidates)
+                if end>train_end and not candidates.empty:
+                    check_cancel()
+                    validation,ledger=evaluate(frame,found,candidates,train_end,end)
+                    save("six_month_validation",validation)
+                    save("six_month_validation_trades",ledger)
+                    if not validation.empty:
+                        validation=validation.copy()
+                        validation["research_decision"]=np.where(validation.status=="PASS","REVIEW_FOR_PAPER_TRADING","DO_NOT_PROMOTE")
+                        save("six_month_decisions",validation)
+                        st.dataframe(validation,hide_index=True)
+                else:
+                    st.info("Independent validation pending: additional candles and qualified candidates are required.")
+        else:
+            st.info("Six-month optimization requires at least six months of selected data.")
     stage(9,"Research complete. Open Results for reports or Patterns for historical examples.")
 
 def evolution_dashboard(selected,scope):

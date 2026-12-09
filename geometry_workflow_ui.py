@@ -119,7 +119,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                     temp.unlink(missing_ok=True)
 
     else:
-        st.info("Training optimization skipped; existing frozen candidates can still be validated.")
+        st.caption("Training not run: the selected period must cover all of 2021. Existing frozen candidates can be validated when the required validation period is available.")
     from local_adaptive_validation import evaluate,capital_simulation,KEYS
     registry_file=output/("adaptive_training_registry_"+tf+".csv")
     if registry_file.exists():
@@ -147,10 +147,10 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                 qualified["approval"]="PAPER_TRADING_REQUIRED"
                 save("adaptive_qualified_"+tf,qualified)
 
-    stage(9,"Research complete. Open Step 2 or Step 3 to review results.")
+    stage(9,"Research complete. Open Results for reports or Patterns for historical examples.")
 
 def research_page():
-    st.header("Step 2 · Strategy research")
+    st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))
     for key,title,names in [
         ("geometry_trade_review","V8 · Entries",("geometry_entry_trades","geometry_entry_summary")),
@@ -286,7 +286,7 @@ def validation_page():
                 result=st.session_state[key]
                 st.dataframe(result,hide_index=True)
                 st.download_button("Export "+label,result.to_csv(index=False),key+".csv",key=key)
-    st.header("Step 3 · Strategy validation")
+    st.header("Strategy validation")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))
     path=st.session_state.get("v13_registry_path")
     if not path:

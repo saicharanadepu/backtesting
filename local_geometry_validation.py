@@ -8,7 +8,7 @@ def metrics(g):
     x=g[g.status!="CENSORED"].dropna(subset=["net_r"])
     gains=x.net_r.clip(lower=0).sum(); losses=-x.net_r.clip(upper=0).sum()
     eq=x.groupby("exit_at").net_r.sum().cumsum()
-    return dict(closed=len(x),net_r=float(x.net_r.sum()),profit_factor=float(gains/losses) if losses else (float("inf") if gains else 0.),drawdown_r=float((eq.cummax().clip(lower=0)-eq).max()) if len(eq) else 0.)
+    return dict(closed=len(x),wins=int((x.net_r>0).sum()),losses=int((x.net_r<0).sum()),win_pct=float(100*(x.net_r>0).mean()) if len(x) else 0.,loss_pct=float(100*(x.net_r<0).mean()) if len(x) else 0.,net_r=float(x.net_r.sum()),profit_factor=float(gains/losses) if losses else (float("inf") if gains else 0.),drawdown_r=float((eq.cummax().clip(lower=0)-eq).max()) if len(eq) else 0.)
 def freeze(trades,start,end):
     # timestamps are candle opens in Unix seconds; exclude trades crossing cutoff.
     t=trades[(trades.signal_at>=start)&(trades.exit_at<end)&(trades.rvol.notna())]

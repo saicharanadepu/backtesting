@@ -49,7 +49,7 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
                    'Win rate %':round(100*wins/n,2) if n else None,
                    'Net R':round(sum(float(x.get('net_r') or 0) for x in rows),3),
                    'Active':bool(result.get('active')), 'History exhausted':bool(result.get('exhausted')),
-                   '500 target reached':n>=500, 'State':'Running'}
+                   '250 target reached':n>=250, 'State':'Running'}
         summary["Direction mode"]=direction
         for label,side in (("BUY","Long"),("SELL","Short")):
             subset=[x for x in rows if x.get("side")==side]
@@ -59,8 +59,8 @@ def execute_strategy(sid, start, end, timeframe, htf, batch_size, checkpoint_roo
                             label+" Win rate %":round(100*w/(w+l),2) if w+l else None,
                             label+" Net R":round(sum(float(x.get("net_r") or 0) for x in subset),3)})
         EVENTS.put((sid, summary.copy()))
-        if n>=500 or result.get('target_reached') or result.get('exhausted'):
-            summary['State']='Completed' if n>=500 else 'Ended below target'
+        if n>=250 or result.get('target_reached') or result.get('exhausted'):
+            summary['State']='Completed' if n>=250 else 'Ended below target'
             return summary, rows
         if result.get('resolved',0)==0 and not result.get('active'):
             summary['State']='Stopped below target'

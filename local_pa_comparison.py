@@ -5,6 +5,8 @@ def compare_volume(on, off, fee_rate=.0004, slippage=.0002):
     if not 0<=fee_rate<.01 or not 0<=slippage<.01:
         raise ValueError("Invalid cost assumptions")
     def net_r(r):
+        if r.get("net_r") is not None:
+            return float(r["net_r"])
         entry=float(r["reference_entry"])
         stop=float(r["stop"])
         exit_price=float(r["tp2_price"] if r["status"]=="TP2" else stop)
@@ -50,6 +52,6 @@ def render_comparison(st,on,off):
     c,d=st.columns(2)
     c.metric("OFF-only losing setups",result["off_only_losses"])
     d.metric("OFF-only winning setups",result["off_only_wins"])
-    st.caption("Estimated R uses reference entry and target/stop fills, 0.04% fee and 0.02% slippage per side; not actual ledger P&L.")
+    st.caption("Net R uses recorded execution results when available (runner: 0.1% fee and 0.05% slippage per side). Reference-price fallback is estimated.")
     st.caption("Unmatched setups are not proof of filter causality. Compare identical complete date ranges; trade occupancy can differ.")
     st.dataframe(result["details"])

@@ -142,6 +142,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
     # Diagnostic overlap clusters; retain all distinct anchors for review.
     groups={}
     high_set=set(highs); low_set=set(lows)
+    # Pivot membership is usable only after its right-side confirmation.
     for row in sorted(unique.values(),key=lambda x:(x["detected_at"],x["start"])):
         p=row["swing_indices"]; first=min(p); last=max(p)
         key=(row["pattern"],row["side"])
@@ -177,7 +178,8 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
             H=h[first:last+1]; L=l[first:last+1]; C=c[first:last+1]
             if name in ("Ascending Triangle","Descending Triangle","Symmetrical Triangle","Bullish Pennant","Bearish Pennant","Rising Wedge","Falling Wedge","Ascending Channel","Descending Channel","Horizontal Channel","Bullish Rectangle","Bearish Rectangle","Broadening Formation","Diamond Top","Diamond Bottom"):
                 # Fit boundaries using actual confirmed pivot membership.
-                up=[k for k in p if k in high_set]; dn=[k for k in p if k in low_set]
+                known=int(np.searchsorted(t,row["detected_at"]))-pivot
+                up=[k for k in p if k<=known and k in high_set]; dn=[k for k in p if k<=known and k in low_set]
                 if len(up)>=2 and len(dn)>=2:
                     u=np.polyfit(np.array(up)-first,h[up],1); v=np.polyfit(np.array(dn)-first,l[dn],1)
                     err=(np.mean(abs(np.polyval(u,np.array(up)-first)-h[up]))+np.mean(abs(np.polyval(v,np.array(dn)-first)-l[dn])))/scale
@@ -236,7 +238,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
         direction=row["side"]
         upper_slope=lower_slope=0.0
         if name in ("Ascending Triangle","Descending Triangle","Symmetrical Triangle","Bullish Pennant","Bearish Pennant","Rising Wedge","Falling Wedge","Ascending Channel","Descending Channel","Horizontal Channel","Broadening Formation"):
-            up=[x for x in p if x in high_set]; dn=[x for x in p if x in low_set]
+            up=[x for x in p if x<=i-pivot and x in high_set]; dn=[x for x in p if x<=i-pivot and x in low_set]
             if len(up)>=2 and len(dn)>=2:
                 u=np.polyfit(np.array(up)-i,h[up],1); v=np.polyfit(np.array(dn)-i,l[dn],1)
                 if u[1]>v[1]:

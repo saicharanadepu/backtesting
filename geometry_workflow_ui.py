@@ -10,6 +10,7 @@ import streamlit as st
 def run_pipeline(found,frame,step,start,end,tf):
     st.session_state.pop("geometry_diagnostics",None)
     st.session_state.pop("geometry_optimization",None)
+    st.session_state.pop("geometry_adaptive",None)
     from local_geometry_entries import simulate_entries,summarize_entries,compare_risk,compare_volume,compare_structure,advanced_structure
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
@@ -75,6 +76,14 @@ def run_pipeline(found,frame,step,start,end,tf):
         optimization=optimize(frame,found,a,b,opt_update)
         save("geometry_training_optimization",optimization)
         st.session_state["geometry_optimization"]=optimization
+        status.write("V20–V22 · Confirmation and adaptive research")
+        from local_geometry_optimization import adaptive_candidates
+        adaptive_progress=st.progress(0)
+        adaptive=adaptive_candidates(frame,found,optimization,a,b,lambda n,total:adaptive_progress.progress(n/max(1,total)))
+        adaptive["timeframe"]=tf
+        save("geometry_adaptive_"+tf,adaptive)
+        st.session_state["geometry_adaptive"]=adaptive
+
     else:
         st.info("V16–V19 skipped: scan must cover the complete 2021 training period.")
     stage(6,"Research complete. Open Step 2 or Step 3 to review results.")
@@ -112,6 +121,22 @@ def research_page():
                 st.dataframe(result.groupby(["pattern","qualification"]).size().reset_index(name="configurations"),hide_index=True)
                 st.dataframe(result.sort_values("net_r",ascending=False),hide_index=True)
             st.download_button("Export training optimization",result.to_csv(index=False),"geometry_training_optimization.csv")
+
+    if "geometry_adaptive" in st.session_state:
+        result=st.session_state["geometry_adaptive"]
+        with st.expander("V20–V22 · Adaptive candidates"):
+            if not result.empty:
+                st.dataframe(result.sort_values("net_r",ascending=False),hide_index=True)
+            st.download_button("Export adaptive candidates",result.to_csv(index=False),"geometry_adaptive.csv")
+    output=Path.home()/".btc_backtesting"/"geometry_reports"
+    files=sorted(output.glob("geometry_adaptive_*.csv"))
+    if files:
+        with st.expander("V21 · Saved timeframe comparison"):
+            frames=[pd.read_csv(p) for p in files]
+            combined=pd.concat(frames,ignore_index=True)
+            if not combined.empty and "qualification" in combined:
+                st.dataframe(combined.groupby(["timeframe","qualification"]).size().reset_index(name="configurations"),hide_index=True)
+                st.download_button("Export timeframe comparison",combined.to_csv(index=False),"geometry_timeframe_comparison.csv")
 
 def validation_page():
     st.header("Step 3 · Strategy validation")

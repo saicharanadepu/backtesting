@@ -269,50 +269,35 @@ def download_all_reports():
         st.download_button("Download all reports",bundle[1],file_name="BTC_research_"+selected.name+".zip",mime="application/zip",key="download_report_bundle")
 
 def research_page():
+    from research_workspace import overview
     from research_history_ui import render_configuration_history
-    with st.expander("Persistent configuration history",expanded=False):
-        if st.checkbox("Load configuration history",key="load_persistent_history"):
-            render_configuration_history()
     from research_timeframe_ui import render_timeframe_performance
-    with st.expander("Timeframe performance dashboard",expanded=False):
-        if st.checkbox("Load timeframe performance",key="load_timeframe_performance"):
-            render_timeframe_performance()
     from research_direction_ui import render_direction_performance
-    with st.expander("BUY / SELL performance intelligence",expanded=False):
-        if st.checkbox("Load direction comparison",key="load_direction_performance"):
-            render_direction_performance()
     from research_leaderboard_ui import render_leaderboard
-    with st.expander("Configuration leaderboard and heatmap",expanded=False):
-        if st.checkbox("Load leaderboard",key="load_research_leaderboard"):
-            render_leaderboard()
     from research_improvement_ui import render_improvement
-    with st.expander("Performance improvement intelligence",expanded=False):
-        if st.checkbox("Load improvement comparison",key="load_research_improvement"):
-            render_improvement()
     from research_failure_ui import render_failure_intelligence
-    with st.expander("Failure intelligence",expanded=False):
-        if st.checkbox("Load failure diagnostics",key="load_research_failure"):
-            render_failure_intelligence()
     from research_migration import render_migration
-    with st.expander("Historical report migration",expanded=False):
-        if st.checkbox("Load migration tools",key="load_research_migration"):
-            render_migration()
     from research_download_ui import render_download_center
-    with st.expander("Centralized download center",expanded=False):
-        if st.checkbox("Load download center",key="load_research_download"):
-            render_download_center()
     from research_qualification import render_qualification
-    with st.expander("Validation and qualification",expanded=False):
-        if st.checkbox("Load qualification evidence",key="load_research_qualification"):
-            render_qualification()
     from research_final_selection import render_final_selection
-    with st.expander("Final strategy selection",expanded=False):
-        if st.checkbox("Load timeframe candidates",key="load_final_selection"):
-            render_final_selection()
     from liquidity_pool_comparison import render_pool_comparison
-    with st.expander("Liquidity pool V1 comparison",expanded=False):
-        if st.checkbox("Load pool comparison",key="load_pool_comparison"):
-            render_pool_comparison()
+    st.title("Strategy Research Lab")
+    sections={
+        "Overview":{"Saved executions":overview},
+        "Fine-tuning":{"Liquidity pool comparison":render_pool_comparison},
+        "Performance":{"Timeframes":render_timeframe_performance,"BUY / SELL":render_direction_performance,"Leaderboard":render_leaderboard,"Version comparison":render_improvement},
+        "Diagnostics":{"Failure analysis":render_failure_intelligence},
+        "History":{"Configuration library":render_configuration_history,"Import historical reports":render_migration},
+        "Final selection":{"Qualification":render_qualification,"Best by timeframe":render_final_selection},
+        "Downloads":{"Research exports":render_download_center},
+        "Original reports":{}
+    }
+    section=st.radio("Research workspace",list(sections),horizontal=True,key="rw_section")
+    if section!="Original reports":
+        pages=sections[section]
+        page=st.selectbox("View",list(pages),key="rw_view_"+section) if len(pages)>1 else next(iter(pages))
+        pages[page]()
+        return
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

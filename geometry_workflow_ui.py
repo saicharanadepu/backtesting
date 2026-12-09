@@ -82,13 +82,14 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     st.session_state.pop("geometry_optimization",None)
     if start<=a and end>=b:
         stage(7,"V16–V19 · Training-only optimization")
-        from local_geometry_optimization import optimize,SimulationCache
+        from local_geometry_optimization import optimize,SimulationCache,ExperimentCheckpoint
         opt_progress=st.progress(0)
         def opt_update(done,total):
             check_cancel()
             opt_progress.progress(done/total)
         simulation_cache=SimulationCache()
-        optimization=optimize(frame,found,a,b,opt_update,cache=simulation_cache)
+        experiment_checkpoint=ExperimentCheckpoint(reports/"experiments") if report_dir is not None else None
+        optimization=optimize(frame,found,a,b,opt_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         save("geometry_training_optimization",optimization)
         st.session_state["geometry_optimization"]=optimization
         stage(8,"V20–V22 · Confirmation and adaptive research")

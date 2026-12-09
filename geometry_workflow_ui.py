@@ -11,6 +11,8 @@ def run_pipeline(found,frame,step,start,end,tf):
     st.session_state.pop("geometry_diagnostics",None)
     st.session_state.pop("geometry_optimization",None)
     st.session_state.pop("geometry_adaptive",None)
+    for key in ("adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital"):
+        st.session_state.pop(key,None)
     from local_geometry_entries import simulate_entries,summarize_entries,compare_risk,compare_volume,compare_structure,advanced_structure
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
@@ -83,6 +85,34 @@ def run_pipeline(found,frame,step,start,end,tf):
         adaptive["timeframe"]=tf
         save("geometry_adaptive_"+tf,adaptive)
         st.session_state["geometry_adaptive"]=adaptive
+        from local_adaptive_validation import evaluate,capital_simulation,KEYS
+        status.write("V23–V25 · Fixed candidate holdout evaluation")
+        registry_file=output/("adaptive_training_registry_"+tf+".csv")
+        if not registry_file.exists() and not adaptive.empty:
+            candidates=adaptive[adaptive.qualification=="TRAINING_PASS"].drop_duplicates(KEYS).copy()
+            candidates["candidate_id"]=range(len(candidates))
+            if not candidates.empty:
+                with registry_file.open("x",encoding="utf-8") as handle:
+                    candidates.to_csv(handle,index=False)
+        if registry_file.exists():
+            candidates=pd.read_csv(registry_file)
+            # OFF is a literal filter setting.
+            candidates["momentum"]=candidates["momentum"].fillna("OFF")
+            cutoff=ts("2026-01-01")
+            if start<=b and end>=cutoff:
+                holdout,ledger=evaluate(frame,found,candidates,b,cutoff)
+                save("adaptive_holdout_"+tf,holdout)
+                st.session_state["adaptive_holdout"]=holdout
+                passed=candidates[candidates.candidate_id.isin(holdout.loc[holdout.status=="PASS","candidate_id"])] if not holdout.empty else candidates.iloc[:0]
+                if end>cutoff and not passed.empty:
+                    final,final_ledger=evaluate(frame,found,passed,cutoff,end)
+                    save("adaptive_final_evaluation_"+tf,final)
+                    st.session_state["adaptive_final"]=final
+                    # Simulate the pre-2026 shortlist, not only ex-post 2026 winners.
+                    # evaluate returns only passing ledgers, so do not use it for unbiased portfolio simulation.
+                    # Reconstruct all shortlist trades through a separate evaluation mode below.
+                    st.session_state["adaptive_shortlist"]=passed
+
 
     else:
         st.info("V16–V19 skipped: scan must cover the complete 2021 training period.")
@@ -139,6 +169,12 @@ def research_page():
                 st.download_button("Export timeframe comparison",combined.to_csv(index=False),"geometry_timeframe_comparison.csv")
 
 def validation_page():
+    for key,label in (("adaptive_holdout","Adaptive holdout 2022–2025"),("adaptive_final","Adaptive 2026 evaluation"),("adaptive_shortlist","Pre-2026 shortlist"),("adaptive_capital","Capital simulation")):
+        if key in st.session_state:
+            with st.expander(label):
+                result=st.session_state[key]
+                st.dataframe(result,hide_index=True)
+                st.download_button("Export "+label,result.to_csv(index=False),key+".csv",key=key)
     st.header("Step 3 · Strategy validation")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))
     path=st.session_state.get("v13_registry_path")

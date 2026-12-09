@@ -5,7 +5,6 @@ from research_registry import ResearchRegistry
 
 def overview():
     registry=ResearchRegistry()
-    st.caption("Local registry: "+str(registry.path))
     runs=registry.results()
     configs=registry.configurations()
     if not configs:
@@ -31,7 +30,7 @@ def overview():
     stage=c.selectbox("Stage",["All"]+sorted(d.stage.dropna().unique()),key="rw_stage")
     for k,v in (("timeframe",tf),("direction",side),("stage",stage)):
         if v!="All": d=d[d[k]==v]
-    st.dataframe(d,hide_index=True)
+    st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]],hide_index=True)
     if d.empty: return
     lookup={r["id"]:r for r in completed}
     chosen=st.selectbox("Inspect saved execution",d.execution.tolist(),format_func=lambda k: f'{lookup[k]["timeframe"]} | {lookup[k]["side"]} | {lookup[k]["version"]} | {k[:8]}',key="rw_execution")
@@ -40,7 +39,8 @@ def overview():
     a.metric("Win rate",f'{m["win_rate"]:.2f}%' if m.get("win_rate") is not None else "N/A")
     b.metric("Loss rate",f'{m["loss_rate"]:.2f}%' if m.get("loss_rate") is not None else "N/A")
     c.metric("Net R",str(m.get("net_r","N/A")))
-    st.json(json.loads(r["snapshot"]))
+    with st.expander("Configuration details"):
+        st.json(json.loads(r["snapshot"]))
     st.download_button("Download exact configuration",r["snapshot"],"configuration_"+r["config_id"]+".json",key="rw_config")
     st.download_button("Download filtered execution history",d.to_csv(index=False),"execution_history.csv",key="rw_history")
     st.caption("Win/loss rates exclude zero net-R outcomes. Execution rows are not pooled across overlapping experiments.")

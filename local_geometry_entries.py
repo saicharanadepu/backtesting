@@ -136,3 +136,37 @@ def compare_structure(candles, trades):
             report["volume_threshold"]=threshold
             reports.append(report)
     return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),trades)
+
+def advanced_structure(candles,trades,pivot=3):
+    """Confirmed pivots only; BOS/CHoCH are close-crossing proxies."""
+    h,l,c=(candles[x].to_numpy(float) for x in ("high","low","close"))
+    highs=[]; lows=[]; labels=[]; events=[]; scenarios=[]
+    for i in range(len(c)):
+        j=i-pivot
+        if j>=pivot:
+            if h[j]>max(h[j-pivot:j]) and h[j]>max(h[j+1:i+1]): highs=(highs+[(j,h[j])])[-2:]
+            if l[j]<min(l[j-pivot:j]) and l[j]<min(l[j+1:i+1]): lows=(lows+[(j,l[j])])[-2:]
+        state="UNKNOWN"
+        if len(highs)==len(lows)==2:
+            hh=highs[-1][1]>highs[-2][1]; hl=lows[-1][1]>lows[-2][1]
+            lh=highs[-1][1]<highs[-2][1]; ll=lows[-1][1]<lows[-2][1]
+            state="BULL" if hh and hl else "BEAR" if lh and ll else "MIXED"
+        event="NONE"
+        prior=labels[-1] if labels else "UNKNOWN"
+        if i and highs and c[i]>highs[-1][1]>=c[i-1]:
+            event="BULL_CHOCH" if prior=="BEAR" else "BULL_BOS" if prior=="BULL" else "UP_BREAK"
+        elif i and lows and c[i]<lows[-1][1]<=c[i-1]:
+            event="BEAR_CHOCH" if prior=="BULL" else "BEAR_BOS" if prior=="BEAR" else "DOWN_BREAK"
+        scenario=event if event!="NONE" else "BULL_PULLBACK" if state=="BULL" and i and c[i]<c[i-1] else "BEAR_PULLBACK" if state=="BEAR" and i and c[i]>c[i-1] else state
+        labels.append(state); events.append(event); scenarios.append(scenario)
+    lookup=pd.DataFrame({"swing_structure":labels,"structure_event":events,"structure_scenario":scenarios},index=candles.timestamp.to_numpy())
+    out=trades.copy()
+    for col in lookup: out[col]=out.signal_at.map(lookup[col]).fillna("UNKNOWN")
+    reports=[]
+    for (version,buffer,cap,regime),g in out.groupby(["stop_version","buffer_atr","max_risk_atr","swing_structure"]):
+        for threshold in (0,1,1.2,1.5,2):
+            report=summarize_entries(g[g.rvol.notna() & (g.rvol>=threshold)])
+            if report.empty: continue
+            report=report.assign(stop_version=version,buffer_atr=buffer,max_risk_atr=cap,swing_structure=regime,volume_threshold=threshold)
+            reports.append(report)
+    return (pd.concat(reports,ignore_index=True) if reports else pd.DataFrame(),out)

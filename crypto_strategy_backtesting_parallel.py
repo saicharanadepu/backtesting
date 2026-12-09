@@ -232,6 +232,10 @@ def main():
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
+    if st.session_state.pop("open_latest_results",False):
+        st.session_state["workspace_simple"]="Results"
+        st.session_state["results_view"]="Research reports"
+        st.session_state["rw_section"]="Overview"
     nav=st.radio("Workspace",["Setup","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
     page={"Setup":"Step 1 · Data & patterns","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
     with st.sidebar.expander("Advanced workspace"):
@@ -399,8 +403,28 @@ def main():
     st.caption(f"Available complete-day bounds: {first_day} to {last_day}. Detected gaps: {gaps}.")
     d1,d2 = st.columns(2)
     widget_key = hashlib.sha256(repr(keys).encode()).hexdigest()[:16]
-    start_date = d1.date_input("Start date (UTC)", value=earliest,min_value=earliest,max_value=last_day,key="start_"+widget_key)
-    end_date = d2.date_input("End date (UTC, inclusive)",value=last_day,min_value=earliest,max_value=last_day,key="end_"+widget_key)
+    preferences=Path.home()/".btc_backtesting"/"date_preferences.json"
+    try:
+        saved=json.loads(preferences.read_text(encoding="utf-8"))
+        from datetime import date
+        default_start=max(earliest,min(last_day,date.fromisoformat(saved["start"])))
+        default_end=max(default_start,min(last_day,date.fromisoformat(saved["end"])))
+    except (OSError,ValueError,KeyError,TypeError):
+        default_start,default_end=earliest,last_day
+    start_date = d1.date_input("Start date (UTC)", value=default_start,min_value=earliest,max_value=last_day,key="start_"+widget_key)
+    end_date = d2.date_input("End date (UTC, inclusive)",value=default_end,min_value=earliest,max_value=last_day,key="end_"+widget_key)
+    if start_date<=end_date:
+        try:
+            preferences.parent.mkdir(parents=True,exist_ok=True)
+            payload=json.dumps({"start":str(start_date),"end":str(end_date)})
+            if not preferences.exists() or preferences.read_text(encoding="utf-8")!=payload:
+                import tempfile
+                with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=preferences.parent,delete=False) as f:
+                    f.write(payload)
+                    temporary=Path(f.name)
+                temporary.replace(preferences)
+        except OSError as exc:
+            st.warning(f"Could not save date preferences: {exc}")
     st.caption("180 days of preceding warmup are included automatically. Gaps outside the selected window do not block execution.")
     if start_date > end_date:
         st.error("Start date must be on or before end date.")
@@ -740,7 +764,9 @@ def main():
                     gc.collect()
                     overall.progress((idx+1)/len(geometry_frames))
                 st.session_state.pop("geometry_stop_path",None)
-                st.dataframe(pd.DataFrame(outcomes),hide_index=True)
+                st.session_state["latest_timeframe_outcomes"]=outcomes
+                st.session_state["open_latest_results"]=True
+                st.rerun()
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()
             cancel=threading.Event()

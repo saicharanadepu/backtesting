@@ -232,16 +232,11 @@ def main():
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
-    nav=st.radio("Workspace",["Setup","Results","Patterns","Project BTC"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
-    page={"Setup":"Step 1 · Data & patterns","Results":"Step 3 · Validation","Patterns":"Patterns & Learning","Project BTC":"Step 1 · Data & patterns"}[nav]
+    nav=st.radio("Workspace",["Setup","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    page={"Setup":"Step 1 · Data & patterns","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
     with st.sidebar.expander("Advanced workspace"):
         legacy=st.selectbox("Open legacy view",["None","Run backtest","Running report","Results dashboard","Step 2 · Strategy research","BTC Notes"])
     if legacy!="None": page=legacy
-    project_btc = nav == "Project BTC" and legacy == "None"
-    if project_btc:
-        st.header("Project BTC — automated research")
-        st.caption("Phase 1: BTC 15M · existing geometry and optimization pipeline · BUY + SELL")
-        st.info("Complete and independently validate each pattern before advancing to 30M, 1H, 4H, 1D and 1W. A completed run is not a validated strategy.")
     geometry_only=page=="Step 1 · Data & patterns"
     st.divider()
     if page in ("Step 2 · Strategy research","Step 3 · Validation"):
@@ -534,11 +529,8 @@ def main():
         st.caption("Research one pattern at a time. Both directions and all applicable entry methods are evaluated.")
     else:
         selected_pattern=None
-    geometry_frames = ["15M"] if project_btc else st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=["1M","5M","15M","30M","1H","4H","1D"],key="geometry_frames_selector") if geometry_only else [entry_tf]
-    if project_btc:
-        geometry_frames = ["15M"]
-        st.caption("Project BTC research is locked to 15M in this phase.")
-    geometry_resume=st.checkbox("Resume: skip completed timeframes",value=project_btc) if geometry_only else False
+    geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=["15M"],key="geometry_frames_selector") if geometry_only else [entry_tf]
+    geometry_resume=st.checkbox("Resume: skip completed timeframes",value=True) if geometry_only else False
     if geometry_only:
         def request_geometry_stop():
             active=st.session_state.get("geometry_stop_path")

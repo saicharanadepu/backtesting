@@ -17,6 +17,32 @@ def overview():
     a.metric("Saved configurations",sum(r["strategy"]==strategy for r in configs))
     b.metric("Completed executions",len(completed))
     c.metric("Failed / stopped executions",sum(r["status"] in ("failed","stopped") for r in selected))
+    if completed:
+        latest=max(completed,key=lambda r:r.get("finished_at") or r["created_at"])
+        st.subheader("Latest completed execution")
+        st.caption(f'{latest["timeframe"]} · {latest["side"]} · {latest["version"]}')
+        current=json.loads(latest["metrics"] or "{}")
+        peers=[r for r in completed if r["id"]!=latest["id"] and r["timeframe"]==latest["timeframe"] and r["side"]==latest["side"] and json.loads(r["scope"])==json.loads(latest["scope"]) and r["config_id"]!=latest["config_id"] and (r.get("finished_at") or r["created_at"])<(latest.get("finished_at") or latest["created_at"])]
+        peers.sort(key=lambda r:r.get("finished_at") or r["created_at"],reverse=True)
+        previous=None
+        if peers:
+            reference=st.selectbox("Compare against",peers,format_func=lambda r:f'{r["version"]} · {r["id"][:8]}',key="rw_latest_reference")
+            previous=json.loads(reference["metrics"] or "{}")
+        cols=st.columns(4)
+        for col,key,label in zip(cols,("win_rate","loss_rate","net_r","drawdown_r"),("Win rate","Loss rate","Net R","Drawdown R")):
+            v=current.get(key); p=previous.get(key) if previous else None
+            numeric=isinstance(v,(int,float))
+            delta=v-p if numeric and isinstance(p,(int,float)) else None
+            col.metric(label,f"{v:.2f}"+("%" if key.endswith("rate") else "") if numeric else "N/A",delta=f"{delta:+.2f}"+(" pp" if key.endswith("rate") else "") if delta is not None else None,delta_color="inverse" if key=="loss_rate" else "off" if key=="drawdown_r" else "normal")
+        if previous is None:
+            st.info("Baseline recorded. No comparable previous configuration for this timeframe, direction and test scope.")
+        else:
+            n,p=current.get("net_r"),previous.get("net_r")
+            if isinstance(n,(int,float)) and isinstance(p,(int,float)):
+                st.write("**Net R improved**" if n>p else "**Net R worsened**" if n<p else "**Net R unchanged**")
+            st.caption("Compare trade counts, profit factor and drawdown before accepting a change. This is not out-of-sample qualification.")
+        st.caption(f'Closed trades: {current.get("closed","N/A")} · Wins: {current.get("wins","N/A")} · Losses: {current.get("losses","N/A")} · Profit factor: {current.get("profit_factor","N/A")}')
+        st.divider()
     rows=[]
     for r in completed:
         m=json.loads(r["metrics"] or "{}"); scope=json.loads(r["scope"])

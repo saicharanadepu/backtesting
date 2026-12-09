@@ -479,6 +479,10 @@ def main():
     else:
         selected_ids=[]
     geometry_only = page == "Step 1 · Data & patterns"
+    geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=[entry_tf],key="geometry_frames_selector") if geometry_only else [entry_tf]
+    if geometry_only and not geometry_frames:
+        st.warning("Select at least one research timeframe.")
+        return
     geometry_trades = False
     if "geometry_review" in st.session_state and not st.session_state["geometry_review"][0].empty:
         import plotly.graph_objects as go
@@ -583,66 +587,47 @@ def main():
                 raise ValueError("Missing 1M candles in the selected warmup/test window.")
             if geometry_only:
                 from local_pattern_geometry import scan_geometry
-                frame = build_context(run_data)[entry_tf]
-                frame = frame[frame.timestamp + step <= end_ts].reset_index(drop=True)
-                progress_bar = st.progress(0)
-                status_text = st.empty()
-                def geometry_progress(n,total):
-                    progress_bar.progress(min(1.0,n/max(1,total)))
-                    status_text.write(f"Geometry scan: {n:,}/{total:,} candles")
-                found = scan_geometry(frame,progress=geometry_progress)
-                found = found[found.detected_at >= start_ts].reset_index(drop=True)
-                progress_bar.progress(1.0)
-                status_text.write("Geometry scan complete")
-                names = [item[0] for item in PA_MODELS.values()]
-                counts = found.groupby("pattern").size().reindex(names,fill_value=0)
-                st.subheader("Pattern geometry results")
-                st.caption("39 experimental detectors; no entry, volume, regime or trade filters.")
-                st.bar_chart(counts)
-                st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
-                st.dataframe(found,hide_index=True)
-                st.caption("Side 0 means direction-neutral geometry; +1 bullish, -1 bearish.")
-                for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","v13_validation"):
-                    st.session_state.pop(key,None)
-                st.session_state["geometry_review"]=(found,frame)
-                st.session_state["geometry_step"]=step
-                st.session_state["geometry_run_label"]=f"BTC · {entry_tf} · {start_date} to {end_date}"
-                for key in ("v13_registry_path","v13_validation_2022_2025","v13_validation_2026"):
-                    st.session_state.pop(key,None)
                 from geometry_workflow_ui import run_pipeline
-                if not found.empty:
-                    run_pipeline(found,frame,step,start_ts,end_ts,entry_tf)
-                else:
-                    st.warning("No formations detected; research skipped.")
-
-                st.download_button("Export geometry results",found.to_csv(index=False),"pattern_geometry_results.csv","text/csv")
-                if geometry_trades:
-                    from local_geometry_entries import simulate_entries,summarize_entries
-                    with st.spinner("Simulating independent entry methods"):
-                        trades=simulate_entries(frame,found)
-                        summary=summarize_entries(trades)
-                    st.session_state["geometry_trade_review"]=(trades,summary)
-                    st.subheader("Simulated entry results")
-                    st.dataframe(summary,hide_index=True)
-                    st.download_button("Download entry summary",summary.to_csv(index=False),"geometry_entry_summary.csv","text/csv",key="geometry_summary_immediate")
-                    st.download_button("Download individual trades",trades.to_csv(index=False),"geometry_entry_trades.csv","text/csv",key="geometry_trades_immediate")
-                    output=Path.home()/".btc_backtesting"/"geometry_reports"
-                    output.mkdir(parents=True,exist_ok=True)
-                    trades.to_csv(output/"geometry_entry_trades.csv",index=False)
-                    summary.to_csv(output/"geometry_entry_summary.csv",index=False)
-                    st.success(f"Both trade reports saved to {output}")
-                    from local_geometry_entries import compare_risk
-                    with st.spinner("V9: testing 12 structural risk settings"):
-                        risk_report=compare_risk(frame,found)
-                    risk_report.to_csv(output/"geometry_risk_comparison.csv",index=False)
-                    st.session_state["geometry_risk_report"]=risk_report
-                    st.subheader("V9 structural risk comparison")
-                    st.dataframe(risk_report,hide_index=True)
-                    st.download_button("Export V9 risk comparison",risk_report.to_csv(index=False),"geometry_risk_comparison.csv","text/csv",key="risk_immediate")
-                    st.info("V10 volume analysis is available separately below after this scan.")
-                    st.session_state["geometry_volume_pending"]=True
-                    st.rerun()
-
+                import gc
+                context=build_context(run_data)
+                overall=st.progress(0)
+                outcomes=[]
+                for idx,tf in enumerate(geometry_frames):
+                    st.subheader("Research · "+tf)
+                    step=FRAMES[tf]
+                    frame=context.pop(tf)
+                    frame=frame[frame.timestamp+step<=end_ts].reset_index(drop=True)
+                    bar=st.progress(0)
+                    label=st.empty()
+                    def geometry_progress(n,total):
+                        bar.progress(min(1.,n/max(1,total)))
+                        label.write(f"{tf}: {n:,}/{total:,} candles")
+                    found=scan_geometry(frame,progress=geometry_progress)
+                    found=found[found.detected_at>=start_ts].reset_index(drop=True)
+                    bar.progress(1.)
+                    for key in list(st.session_state.keys()):
+                        if key.startswith(("geometry_","adaptive_","v13_")) and key not in ("geometry_frames_selector",):
+                            # Keep widget keys intact; clear only known report state below.
+                            if key in ("geometry_review","geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital","v13_registry_path","v13_validation_2022_2025","v13_validation_2026"):
+                                st.session_state.pop(key,None)
+                    st.session_state["geometry_run_label"]=f"BTC · {tf} · {start_date} to {end_date}"
+                    counts=found.groupby("pattern").size().reindex([item[0] for item in PA_MODELS.values()],fill_value=0)
+                    st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
+                    if not found.empty:
+                        run_pipeline(found,frame,step,start_ts,end_ts,tf)
+                        outcomes.append(dict(timeframe=tf,formations=len(found),status="Completed"))
+                    else:
+                        outcomes.append(dict(timeframe=tf,formations=0,status="No formations"))
+                    if idx==len(geometry_frames)-1:
+                        st.session_state["geometry_review"]=(found,frame)
+                        st.session_state["geometry_step"]=step
+                    else:
+                        for key in ("geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital"):
+                            st.session_state.pop(key,None)
+                    del frame,found
+                    gc.collect()
+                    overall.progress((idx+1)/len(geometry_frames))
+                st.dataframe(pd.DataFrame(outcomes),hide_index=True)
                 return
             htf = tuple(confirmation_frames) if htf_enabled else ()
             cancel=threading.Event()

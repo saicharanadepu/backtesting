@@ -39,5 +39,16 @@ def frame_digest(frame,found):
     h=hashlib.sha256()
     for data in (frame,found):
         h.update(str(list(zip(data.columns,map(str,data.dtypes)))).encode())
-        h.update(pd.util.hash_pandas_object(data,index=True).values.tobytes())
+        # Normalize nested object cells without changing the source frame.
+        import json
+        def encode_nested(value):
+            if isinstance(value, (list, tuple, dict)):
+                return "nested:" + json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+            if isinstance(value, str):
+                return "string:" + value
+            return value
+        normalized=data.copy(deep=False)
+        for column in data.select_dtypes(include=["object"]).columns:
+            normalized[column]=data[column].map(encode_nested)
+        h.update(pd.util.hash_pandas_object(normalized,index=True).values.tobytes())
     return h.hexdigest()

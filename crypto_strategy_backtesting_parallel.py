@@ -528,7 +528,7 @@ def main():
             for f in sorted(code_files):
                 if f.is_file():
                     digest.update(str(f).encode()); digest.update(f.read_bytes())
-            identity=json.dumps({"asset":"BTC","start":start_ts,"end":end_ts,"entry":entry_tf,"htf":sorted(htf),"direction":"Both","target":500,"fingerprint":digest.hexdigest(),"retest":folder.name if force_retest else ""},sort_keys=True)
+            identity=json.dumps({"asset":"BTC","start":start_ts,"end":end_ts,"entry":entry_tf,"htf":sorted(htf),"direction":"Both","target":250,"fingerprint":digest.hexdigest(),"retest":folder.name if force_retest else ""},sort_keys=True)
             registry_db=registry/"index.sqlite3"
             conn=sqlite3.connect(registry_db,timeout=30)
             conn.execute("CREATE TABLE IF NOT EXISTS results (key TEXT PRIMARY KEY, identity TEXT, task TEXT, summary TEXT, trades TEXT)")
@@ -559,7 +559,7 @@ def main():
                 n=row.get("Resolved",0); w=row.get("Wins",0); l=row.get("Losses",0)
                 state="Saved / "+row["State"] if task in reused else row.get("State","Pending")
                 rate=f"{100*w/n:.2f}%" if n else "—"
-                summary.markdown(f"**{task.split(chr(124))[0]} | {entry_tf} | {scenario}** — {state} | Executions **{n}/500** | Pass **{w}** | Fail **{l}** | Win rate **{rate}**")
+                summary.markdown(f"**{task.split(chr(124))[0]} | {entry_tf} | {scenario}** — {state} | Executions **{n}/250** | Pass **{w}** | Fail **{l}** | Win rate **{rate}**")
                 rows=[x for x in trades.get(task,[]) if x.get("status") in ("SL","TP2")]
                 if rows:
                     frame=pd.DataFrame(rows)

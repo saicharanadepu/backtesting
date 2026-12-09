@@ -108,10 +108,15 @@ def run_pipeline(found,frame,step,start,end,tf):
                     final,final_ledger=evaluate(frame,found,passed,cutoff,end)
                     save("adaptive_final_evaluation_"+tf,final)
                     st.session_state["adaptive_final"]=final
-                    # Simulate the pre-2026 shortlist, not only ex-post 2026 winners.
-                    # evaluate returns only passing ledgers, so do not use it for unbiased portfolio simulation.
-                    # Reconstruct all shortlist trades through a separate evaluation mode below.
+                    # Simulate all pre-2026 shortlisted candidates, regardless of final outcome.
                     st.session_state["adaptive_shortlist"]=passed
+                    capital=capital_simulation(final_ledger)
+                    save("adaptive_capital_"+tf,capital)
+                    st.session_state["adaptive_capital"]=capital
+                    qualified=final[final.status=="PASS"].copy()
+                    qualified["approval"]="PAPER_TRADING_REQUIRED"
+                    save("adaptive_qualified_"+tf,qualified)
+
 
 
     else:

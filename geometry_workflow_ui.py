@@ -289,6 +289,10 @@ def research_page():
     with st.expander("Historical report migration",expanded=False):
         if st.checkbox("Load migration tools",key="load_research_migration"):
             render_migration()
+    from research_download_ui import render_download_center
+    with st.expander("Centralized download center",expanded=False):
+        if st.checkbox("Load download center",key="load_research_download"):
+            render_download_center()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

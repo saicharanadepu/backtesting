@@ -205,6 +205,36 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         v5_rows.extend(batch)
     save("adaptive_v5_entry_comparison",pd.DataFrame(v5_rows))
 
+    from adaptive_entry_v6 import adaptive_entries as entries_v6
+    v6_hash=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("adaptive_entry_v6.py","common_pattern_confirmations.py","adaptive_trailing.py","trade_execution_policy.py"))).hexdigest()
+    v6_rows=[]
+    # Direction-isolated experiments; not a combined portfolio.
+    candidates_v6=[(1,"structure",n,.1,5,b) for n in (10,20,30) for b in (0.,.1,.25)]
+    candidates_v6 += [(-1,"sweep",20,d,a,0.) for d in (.05,.1,.2) for a in (3,5,8)]
+    for direction,mode,lookback,depth,age,breakout_buffer in candidates_v6:
+        check_cancel()
+        tag=f"{direction}_{mode}_{lookback}_{depth}_{age}_{breakout_buffer}"
+        ledger,audit=entries_v6(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=breakout_buffer)
+        save("adaptive_v6_"+tag+"_decisions",audit)
+        for exit_mode in ("fixed","structure"):
+            check_cancel()
+            result=ledger.copy() if exit_mode=="fixed" else replay(frame,ledger,"structure")
+            save("adaptive_v6_"+tag+"_"+exit_mode+"_trades",result)
+            batch=[]
+            if not result.empty:
+                scoped=result[(result.signal_at>=start)&(result.exit_at<end)]
+                for (name,side),group in scoped.groupby(["pattern","side"]):
+                    batch.append(dict(pattern=name,method="Adaptive V6",side=int(side),filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=breakout_buffer,exit_mode=exit_mode,execution_scope="direction_only_matched_fixed_entries",rr=2.,buffer_atr=.25,policy_hash=v6_hash,qualification="EXPERIMENTAL",**metrics(group)))
+                detail,summary=diagnose(scoped)
+                save("adaptive_v6_"+tag+"_"+exit_mode+"_failures",detail)
+            if not batch:
+                for name in found.pattern.unique():
+                    batch.append(dict(pattern=name,method="Adaptive V6",side=direction,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=breakout_buffer,exit_mode=exit_mode,execution_scope="direction_only_matched_fixed_entries",rr=2.,buffer_atr=.25,policy_hash=v6_hash,qualification="EXPERIMENTAL",closed=0,wins=0,losses=0,net_r=0.))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V6")
+            v6_rows.extend(batch)
+    save("adaptive_v6_comparison",pd.DataFrame(v6_rows))
+
+
 
     adaptive_cache.clear()
 

@@ -3,13 +3,15 @@ import numpy as np
 import pandas as pd
 from local_geometry_entries import simulate_entries
 
-def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
+def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False):
     if "volume" not in frame: raise ValueError("Volume required")
     t=frame.timestamp.to_numpy()
     o,h,l,c,v=(frame[k].to_numpy(float) for k in ("open","high","low","close","volume"))
     prev=np.r_[c[:1],c[:-1]]
     atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).shift(1).rolling(14).mean().to_numpy()
     prior=pd.Series(v).shift(1).rolling(20).median().to_numpy()
+    fast=pd.Series(c).ewm(span=20,adjust=False,min_periods=20).mean().to_numpy()
+    slow=pd.Series(c).ewm(span=50,adjust=False,min_periods=50).mean().to_numpy()
     # Simulate once, rather than rebuilding full candle arrays per formation.
     indexed=found.reset_index(drop=True).copy()
     indexed["pattern"]=[str(i) for i in range(len(indexed))]
@@ -18,6 +20,8 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
     ledgers=[]; decisions=[]
     for formation_id,f in enumerate(found.to_dict("records")):
         events=[("Early",f["detected_at"],f["side"]),("Breakout",f["breakout_at"],f["breakout_side"]),("Retest",f["retest_at"],f["breakout_side"])]
+        if regime_policy:
+            events += [("Strong Breakout",f["breakout_at"],f["breakout_side"]),("Strong Retest",f["strong_retest_at"],f["breakout_side"])]
         events=sorted((e for e in events if pd.notna(e[1]) and pd.notna(e[2]) and e[2] in (-1,1) and e[1]>=f["detected_at"]),key=lambda e:e[1])
         for method,ts,side in events:
             i=int(np.searchsorted(t,ts))
@@ -26,7 +30,7 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
             momentum=side*(c[i]-c[i-3])/atr[i]
             rejection=(c[i]-l[i] if side==1 else h[i]-c[i])/max(h[i]-l[i],1e-12)
             structure=(rejection>=.7 if method=="Early" else body>=body_min)
-            if method=="Retest":
+            if method in ("Retest","Strong Retest"):
                 b=int(np.searchsorted(t,f["breakout_at"])) if pd.notna(f["breakout_at"]) else -1
                 if b<0 or b>=i or t[b]!=f["breakout_at"]:
                     structure=False
@@ -39,14 +43,19 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25):
                     contraction=len(pullback)>0 and np.median(pullback)<v[b]
                     structure=structure and touch and hold and contraction
             accepted=structure and rv>=rvol_min and momentum>=momentum_min
-            decisions.append(dict(pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"))
+            regime="unknown" if not np.isfinite(slow[i]) else "uptrend" if fast[i]-slow[i]>.25*atr[i] else "downtrend" if slow[i]-fast[i]>.25*atr[i] else "sideways"
+            if regime_policy:
+                aligned=(regime=="uptrend" and side==1) or (regime=="downtrend" and side==-1)
+                allowed=(aligned and method=="Strong Breakout") or (regime=="sideways" and method=="Strong Retest") or (aligned and method=="Early" and rejection>=.85 and rv>=1.5)
+                accepted=accepted and allowed
+            decisions.append(dict(regime=regime,pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason="Confirmed structure, volume and momentum" if accepted else "Confirmation threshold not met"))
             if not accepted: continue
             ledger=groups.get((str(formation_id),method,ts,side))
             if ledger is None or ledger.empty: continue
             ledger=ledger.copy()
             ledger["pattern"]=f["pattern"]
             ledger["selected_method"]=method
-            ledger["method"]="Adaptive"
+            ledger["method"]="Adaptive V2" if regime_policy else "Adaptive"
             ledgers.append(ledger)
             break
     return (pd.concat(ledgers,ignore_index=True) if ledgers else pd.DataFrame(),pd.DataFrame(decisions))

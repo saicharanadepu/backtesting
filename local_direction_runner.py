@@ -126,10 +126,6 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                 if model in PA_MODELS:
                     observe(row,bar)
                     diagnose(row)
-                if row["status"]!="PENDING": break
-                    diagnose(row)
-                else:
-                    advance(row,bar,step)
                 if row["status"]!="PENDING":
                     state["trades"].append(row)
                     closed_trade=True

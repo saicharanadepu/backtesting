@@ -232,10 +232,10 @@ def main():
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
-    nav=st.radio("Workspace",["Setup","Execution","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
-    page={"Setup":"Step 1 · Data & patterns","Execution":"Running report","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
+    nav=st.radio("Workspace",["Setup","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    page={"Setup":"Step 1 · Data & patterns","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
     with st.sidebar.expander("Advanced workspace"):
-        legacy=st.selectbox("Open legacy view",["None","Run backtest","Results dashboard","Step 2 · Strategy research","BTC Notes"])
+        legacy=st.selectbox("Open legacy view",["None","Run backtest","Running report","Results dashboard","Step 2 · Strategy research","BTC Notes"])
     if legacy!="None": page=legacy
     geometry_only=page=="Step 1 · Data & patterns"
     st.divider()
@@ -434,7 +434,7 @@ def main():
         frame_seconds={"1M":60,"5M":300,"15M":900,"30M":1800,"1H":3600,"4H":14400,"1D":86400}
         a,b,c=st.columns(3)
         a.metric("Asset","BTCUSDT")
-        b.metric("Pattern rules",39)
+        b.metric("Research scope","1 pattern")
         c.metric("Direction","BUY + SELL")
     else:
         c = st.columns(3)[2]
@@ -523,6 +523,12 @@ def main():
     else:
         selected_ids=[]
     geometry_only = page == "Step 1 · Data & patterns"
+    if geometry_only:
+        pattern_names=list(dict.fromkeys(v[0] for v in PA_MODELS.values()))
+        selected_pattern=st.selectbox("Pattern to research",pattern_names,key="selected_research_pattern")
+        st.caption("Research one pattern at a time. Both directions and all applicable entry methods are evaluated.")
+    else:
+        selected_pattern=None
     geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=[entry_tf],key="geometry_frames_selector") if geometry_only else [entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
     if geometry_only:
@@ -656,6 +662,7 @@ def main():
                         for chunk in iter(lambda:handle.read(1024*1024),b""):
                             h.update(chunk)
                     return h.hexdigest()
+                digest.update(("single-pattern-v1:"+str(selected_pattern)).encode())
                 identity=digest.hexdigest()
                 run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
                 st.session_state["geometry_export_run"]=str(run_root)
@@ -702,14 +709,14 @@ def main():
                         bar.progress(min(1.,n/max(1,total)))
                         label.write(f"{tf}: {n:,}/{total:,} candles")
                     found=scan_geometry(frame,progress=geometry_progress)
-                    found=found[found.detected_at>=start_ts].reset_index(drop=True)
+                    found=found[(found.detected_at>=start_ts)&(found.pattern==selected_pattern)].reset_index(drop=True)
                     bar.progress(1.)
                     for key in list(st.session_state.keys()):
                         if key.startswith(("geometry_","adaptive_","v13_")) and key not in ("geometry_frames_selector",):
                             # Keep widget keys intact; clear only known report state below.
                             if key in ("geometry_review","geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital","v13_registry_path","v13_validation_2022_2025","v13_validation_2026"):
                                 st.session_state.pop(key,None)
-                    st.session_state["geometry_run_label"]=f"BTC · {tf} · {start_date} to {end_date}"
+                    st.session_state["geometry_run_label"]=f"BTC · {selected_pattern} · {tf} · {start_date} to {end_date}"
                     counts=found.groupby("pattern").size().reindex([item[0] for item in PA_MODELS.values()],fill_value=0)
                     st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                     if not found.empty:

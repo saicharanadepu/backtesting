@@ -33,6 +33,35 @@ def compare(candles, **settings):
             summary.append(dict(detector=name,side="BUY" if side==1 else "SELL",signals=sum(r["pattern"]==name and r["side"]==side for r in rows),**metrics(g)))
     return pd.DataFrame(summary),trades,pools
 
+def save_comparison(candles,tf,settings,summary,registry=None):
+    import hashlib
+    from pathlib import Path
+    from research_capture import clean,frame_digest
+    from research_registry import ResearchRegistry
+    registry=registry or ResearchRegistry()
+    engine=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("liquidity_pool_comparison.py","liquidity_pool_research.py","local_geometry_entries.py","local_geometry_validation.py"))).hexdigest()
+    scope=dict(dataset_hash=frame_digest(candles,pd.DataFrame()),start=str(candles.timestamp.iloc[0]),end=str(candles.timestamp.iloc[-1]),engine_version=engine,stage="experimental",asset="BTC",timeframe_source="user supplied")
+    count=0
+    for row in summary.to_dict("records"):
+        detector=row["detector"]
+        params=dict(detector=detector,method="Early",fee=.001,slippage=.0005,rr=2,horizon=80,buffer=.25,nearest=False)
+        if detector=="Pool V1": params.update(dict(tolerance=.2,min_penetration=.05,min_reclaim=.05),**settings)
+        else: params["lookback"]=20
+        cid=registry.register("Liquidity Sweep Reversal","POOL-V1" if detector=="Pool V1" else "BASELINE-20",tf,row["side"],params,reason="Matched detector experiment")
+        m={k:clean(v) for k,v in row.items() if k not in ("detector","side")}
+        for k in ("wins","losses","closed","signals"): m[k]=int(m[k])
+        m["breakeven"]=m["closed"]-m["wins"]-m["losses"]
+        if m["breakeven"]<0: raise ValueError("Inconsistent outcome counts")
+        m["qualification"]="EXPERIMENTAL"
+        run,created=registry.start(cid,scope)
+        if not created: continue
+        try: registry.finish(run["id"],"completed",m)
+        except Exception:
+            registry.finish(run["id"],"failed",{"error":"Result persistence failed"})
+            raise
+        count+=1
+    return count
+
 def render_pool_comparison():
     import streamlit as st
     st.header("Liquidity Sweep Reversal — Pool V1 comparison")
@@ -45,7 +74,10 @@ def render_pool_comparison():
     if st.button("Run matched comparison",disabled=file is None,key="lpc_run"):
         try:
             settings=dict(pivot=pivot,lookback=lookback,equal_only=equal)
-            summary,trades,pools=compare(pd.read_csv(file),**settings)
+            candles=pd.read_csv(file)
+            summary,trades,pools=compare(candles,**settings)
+            saved=save_comparison(candles,tf,settings,summary)
+            st.success(f"{saved} new execution records saved to local registry.")
             st.session_state["lpc_result"]=(tf,settings,summary,trades,pools)
         except Exception as exc:
             st.session_state.pop("lpc_result",None); st.error(str(exc))
@@ -55,4 +87,4 @@ def render_pool_comparison():
         st.dataframe(summary,hide_index=True)
         for label,data in (("summary",summary),("trades",trades),("pools",pools)):
             st.download_button("Download "+label,data.to_csv(index=False),f"pool_v1_{saved_tf}_{label}.csv",key="lpc_"+label)
-    st.caption("Research only. Timeframe is user supplied; results are not yet registered or independently validated.")
+    st.caption("Research only. Timeframe is user supplied; completed summary results are registered automatically; independent validation is pending.")

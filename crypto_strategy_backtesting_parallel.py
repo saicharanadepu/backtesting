@@ -526,6 +526,26 @@ def main():
                 st.dataframe(structure_report,hide_index=True)
                 st.download_button("Export structure comparison",structure_report.to_csv(index=False),"geometry_structure_comparison.csv","text/csv",key="structure_summary")
                 st.download_button("Export structure trades",structure_trades.to_csv(index=False),"geometry_structure_trades.csv","text/csv",key="structure_trades")
+                if st.button("Run V12 advanced structure analysis",key="run_advanced_structure"):
+                    try:
+                        from local_geometry_entries import advanced_structure
+                        found,frame=st.session_state["geometry_review"]
+                        with st.spinner("V12: confirmed swing analysis"):
+                            report,details=advanced_structure(frame,structure_trades)
+                        output=Path.home()/".btc_backtesting"/"geometry_reports"
+                        output.mkdir(parents=True,exist_ok=True)
+                        report.to_csv(output/"geometry_advanced_structure_comparison.csv",index=False)
+                        details.to_csv(output/"geometry_advanced_structure_trades.csv",index=False)
+                        st.session_state["geometry_advanced_review"]=(report,details)
+                    except Exception as exc:
+                        st.exception(exc)
+                if "geometry_advanced_review" in st.session_state:
+                    report,details=st.session_state["geometry_advanced_review"]
+                    st.subheader("V12 advanced structure results")
+                    st.dataframe(report,hide_index=True)
+                    st.download_button("Export V12 comparison",report.to_csv(index=False),"geometry_advanced_structure_comparison.csv","text/csv",key="advanced_summary")
+                    st.download_button("Export V12 trades",details.to_csv(index=False),"geometry_advanced_structure_trades.csv","text/csv",key="advanced_trades")
+
         else:
             output=Path.home()/".btc_backtesting"/"geometry_reports"
             for filename in ("geometry_volume_comparison.csv","geometry_volume_trades.csv"):

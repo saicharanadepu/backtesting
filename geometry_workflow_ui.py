@@ -83,6 +83,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             for (name,side),g in scoped.groupby(["pattern","side"]):
                 comparison.append(dict(version=version,pattern=name,side=int(side),**metrics(g)))
     save("adaptive_version_comparison",pd.DataFrame(comparison))
+    from adaptive_failure_diagnostics import diagnose
+    for label,ledger in (("v1",adaptive_ledger),("v2",v2_ledger)):
+        scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+        detail,summary=diagnose(scoped)
+        save("adaptive_"+label+"_failure_details",detail)
+        save("adaptive_"+label+"_failure_summary",summary)
+
     # Bounded training-only sweep. No automatic promotion to validated strategy.
     from itertools import product
     tuning_rows=[]

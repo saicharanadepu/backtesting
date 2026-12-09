@@ -742,8 +742,7 @@ def main():
                             if key in ("geometry_review","geometry_trade_review","geometry_risk_report","geometry_volume_review","geometry_structure_review","geometry_advanced_review","geometry_diagnostics","geometry_optimization","geometry_adaptive","adaptive_holdout","adaptive_final","adaptive_shortlist","adaptive_capital","v13_registry_path","v13_validation_2022_2025","v13_validation_2026"):
                                 st.session_state.pop(key,None)
                     st.session_state["geometry_run_label"]=f"BTC · {selected_pattern} · {tf} · {start_date} to {end_date}"
-                    counts=found.groupby("pattern").size().reindex([item[0] for item in PA_MODELS.values()],fill_value=0)
-                    st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
+                    st.metric("Selected pattern detections",len(found))
                     if not found.empty:
                         report_dir.mkdir(parents=True,exist_ok=True)
                         run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel,pattern=selected_pattern)

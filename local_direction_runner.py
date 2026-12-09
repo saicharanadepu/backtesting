@@ -71,7 +71,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
-    if model in PA_MODELS: sid += ":RCA3:VOL" if use_volume else ":RCA2:NO_VOL"
+    if model in PA_MODELS: sid += ":STRICT4:VOL" if use_volume else ":STRICT4:NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -122,14 +122,11 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             closed_trade=False
             row=state["active"]
             if row:
+                advance(row,bar,step)
                 if model in PA_MODELS:
-                    minute=minute_data
-                    lo=minute.timestamp.searchsorted(t)
-                    hi=minute.timestamp.searchsorted(t+step)
-                    for mb in minute.iloc[lo:hi].itertuples(index=False):
-                        advance(row,mb,60)
-                        observe(row,mb)
-                        if row["status"]!="PENDING": break
+                    observe(row,bar)
+                    diagnose(row)
+                if row["status"]!="PENDING": break
                     diagnose(row)
                 else:
                     advance(row,bar,step)
@@ -201,6 +198,8 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         noise=float(closes.diff().abs().iloc[-20:].sum())
                         efficiency=change/noise if noise>0 else 0.0
                         candidate["market_regime"]="UP" if efficiency>=.25 else "DOWN" if efficiency<=-.25 else "SIDEWAYS"
+                        if candidate["market_regime"] != ("UP" if side==1 else "DOWN"):
+                            continue
                         candidates.append(candidate)
                     else:
                         state["active"]=candidate

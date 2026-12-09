@@ -30,12 +30,18 @@ def compare_volume(on, off, fee_rate=.0004, slippage=.0002):
         gross_win=sum(v for v in values if v>0)
         gross_loss=-sum(v for v in values if v<0)
         return dict(trades=n,wins=wins,losses=n-wins,win_rate=100*wins/n if n else None,estimated_net_R=equity,max_drawdown_R=drawdown,profit_factor=gross_win/gross_loss if gross_loss else None)
+    breakdown=[]
+    for mode,rows in (("ON",a),("OFF",b)):
+        for field in ("trade_direction","market_regime","entry_method"):
+            for value in sorted({str(r.get(field,"Unknown")) for r in rows.values()}):
+                subset={k:r for k,r in rows.items() if str(r.get(field,"Unknown"))==value}
+                breakdown.append(dict(Volume=mode,Dimension=field,Group=value,**metrics(subset)))
     details=[]
     for key in sorted(a.keys()|b.keys()):
         x,y=a.get(key),b.get(key)
         label=("Matched" if x and y else "OFF-only loss" if y and y["status"]=="SL" else "OFF-only win" if y else "ON-only")
         details.append(dict(setup_id=key,classification=label,volume_on=x["status"] if x else None,volume_off=y["status"] if y else None,on_entry=x.get("entry_method") if x else None,off_entry=y.get("entry_method") if y else None,direction=(x or y).get("trade_direction"),on_reason=x.get("entry_reason") if x else None,off_reason=y.get("entry_reason") if y else None))
-    return {"on":metrics(a),"off":metrics(b),"details":pd.DataFrame(details),"off_only_losses":sum(r["classification"]=="OFF-only loss" for r in details),"off_only_wins":sum(r["classification"]=="OFF-only win" for r in details)}
+    return {"breakdown":pd.DataFrame(breakdown),"on":metrics(a),"off":metrics(b),"details":pd.DataFrame(details),"off_only_losses":sum(r["classification"]=="OFF-only loss" for r in details),"off_only_wins":sum(r["classification"]=="OFF-only win" for r in details)}
 
 def render_comparison(st,on,off):
     result=compare_volume(on,off)

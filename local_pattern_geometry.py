@@ -140,6 +140,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
             unique[key]=row
     # Diagnostic overlap clusters; retain all distinct anchors for review.
     groups={}
+    high_set=set(highs); low_set=set(lows)
     for row in sorted(unique.values(),key=lambda x:(x["detected_at"],x["start"])):
         p=row["swing_indices"]; first=min(p); last=max(p)
         key=(row["pattern"],row["side"])
@@ -168,8 +169,64 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
             symmetry=max(0,1-abs(peaks[0]-peaks[-1])/scale)
             prominence=min(1,max(0,(peaks[1]-max(peaks[0],peaks[-1]))/(2*scale)))
             score=100*(.6*symmetry+.4*prominence)
+        if score is None:
+            clip=lambda x: float(np.clip(x,0,1))
+            span=max(1,last-first)
+            size=row["formation_range_atr"]
+            H=h[first:last+1]; L=l[first:last+1]; C=c[first:last+1]
+            if name in ("Ascending Triangle","Descending Triangle","Symmetrical Triangle","Bullish Pennant","Bearish Pennant","Rising Wedge","Falling Wedge","Ascending Channel","Descending Channel","Horizontal Channel","Bullish Rectangle","Bearish Rectangle","Broadening Formation","Diamond Top","Diamond Bottom"):
+                # Fit boundaries using actual confirmed pivot membership.
+                up=[k for k in p if k in high_set]; dn=[k for k in p if k in low_set]
+                if len(up)>=2 and len(dn)>=2:
+                    u=np.polyfit(np.array(up)-first,h[up],1); v=np.polyfit(np.array(dn)-first,l[dn],1)
+                    err=(np.mean(abs(np.polyval(u,np.array(up)-first)-h[up]))+np.mean(abs(np.polyval(v,np.array(dn)-first)-l[dn])))/scale
+                    w0=u[1]-v[1]; w1=np.polyval(u,span)-np.polyval(v,span)
+                    parallel=clip(1-abs(u[0]-v[0])*span/max(scale,abs(w0)))
+                    contraction=clip((w0-w1)/max(scale,abs(w0)))
+                    expansion=clip((w1-w0)/max(scale,abs(w0)))
+                    if "Diamond" in name:
+                        # Diamonds require middle expansion and subsequent contraction.
+                        mid=len(H)//2; q=max(1,len(H)//3)
+                        widths=[np.ptp(C[:q]),np.ptp(C[mid-q//2:mid+q//2+1]),np.ptp(C[-q:])]
+                        shape=clip((widths[1]-max(widths[0],widths[2]))/scale)
+                    elif name=="Broadening Formation": shape=expansion
+                    elif any(x in name for x in ("Triangle","Pennant","Wedge")): shape=contraction
+                    else: shape=parallel
+                    score=100*(.55*clip(1-err/2)+.45*shape) if min(w0,w1)>0 or "Diamond" in name else 0
+            elif name in ("Rounded Bottom","Rounded Top","Cup and Handle","Inverse Cup and Handle"):
+                sign=1 if name in ("Rounded Bottom","Cup and Handle") else -1
+                curve=sign*C
+                if "Handle" in name and len(p)>=5: curve=sign*c[first:p[2]+1]
+                m=np.array([z.mean() for z in np.array_split(curve,5)])
+                depth=min(m[0],m[-1])-m[2]
+                score=100*(.5*clip(depth/(4*scale))+.5*clip(1-abs(m[0]-m[-1])/(2*scale)))
+            else:
+                sign=row["side"] or 1
+                move=sign*(C[-1]-C[-2]) if len(C)>1 else 0
+                if name in ("Liquidity Sweep Reversal","Rejection Without Sweep","Consolidation Fakeout","Bull Trap","Bear Trap"):
+                    wick=(c[last]-l[last]) if sign==1 else (h[last]-c[last])
+                    score=100*(.65*clip(wick/(1.5*scale))+.35*clip(move/scale))
+                elif "Flip" in name:
+                    level=h[first] if sign==1 else l[first]
+                    touch=l[last] if sign==1 else h[last]
+                    score=100*(.6*clip(1-abs(touch-level)/scale)+.4*clip(sign*(c[last]-level)/scale))
+                elif "Flag" in name:
+                    pole=sign*(c[p[1]]-c[first])
+                    score=100*(.6*clip(pole/(4*scale))+.4*clip(move/scale))
+                else:
+                    # Breakout/compression: distance beyond prior boundary and range compression.
+                    level=max(H[:-1]) if sign==1 else min(L[:-1])
+                    score=100*(.7*clip(sign*(C[-1]-level)/scale)+.3*clip(1-(max(H[:-1])-min(L[:-1]))/(8*scale)))
         row["geometry_score"]=None if score is None else round(float(score),2)
-    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score"])
+    # Rank only after the full scan: retrospective review, never a live signal.
+    best={}
+    for row in unique.values():
+        key=row["overlap_group"]
+        rank=(row["geometry_score"] if row["geometry_score"] is not None else -1,-row["detected_at"])
+        if key not in best or rank>best[key][0]: best[key]=(rank,row)
+    for row in unique.values():
+        row["representative"]=best[row["overlap_group"]][1] is row
+    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score","representative"])
 
 if __name__=="__main__":
     import argparse

@@ -149,7 +149,33 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
 
     stage(9,"Research complete. Open Results for reports or Patterns for historical examples.")
 
+def download_all_reports():
+    import io, zipfile, json
+    root=Path.home()/".btc_backtesting"/"geometry_reports"
+    runs=root/"runs"
+    choices=sorted([p for p in runs.iterdir() if p.is_dir() and any(p.glob("*/*.csv"))],key=lambda p:p.stat().st_mtime,reverse=True) if runs.is_dir() else []
+    if not choices:
+        st.caption("No saved research reports available for export.")
+        return
+    active=st.session_state.get("geometry_export_run")
+    selected=st.selectbox("Report bundle",choices,index=next((i for i,p in enumerate(choices) if str(p)==active),0),format_func=lambda p:p.name,key="export_bundle_run")
+    files=sorted(selected.glob("*/*.csv"))
+    st.caption(f"{len(files)} saved CSV reports across the selected run. Frozen registries are included separately; incomplete runs may contain partial reports.")
+    if st.button("Prepare all reports (ZIP)",key="prepare_report_bundle"):
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+            for p in files: z.write(p,"reports/"+p.relative_to(selected).as_posix())
+            for p in sorted(root.glob("*")):
+                if p.is_file() and "registry" in p.name.lower() and p.suffix in (".csv",".json"):
+                    z.write(p,"registries/"+p.name)
+            z.writestr("manifest.json",json.dumps({"run":selected.name,"reports":[p.relative_to(selected).as_posix() for p in files],"note":"Saved reports only; may include partial execution. Registries are shared snapshots."},indent=2))
+        st.session_state["report_bundle"]=(str(selected),buf.getvalue())
+    bundle=st.session_state.get("report_bundle")
+    if bundle and bundle[0]==str(selected):
+        st.download_button("Download all reports",bundle[1],file_name="BTC_research_"+selected.name+".zip",mime="application/zip",key="download_report_bundle")
+
 def research_page():
+    download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))
     for key,title,names in [
@@ -279,6 +305,7 @@ def render_research_dashboard():
     st.caption("Saved files may include partial runs. Historical qualification is not live-trading approval.")
 
 def validation_page():
+    download_all_reports()
     render_research_dashboard()
     for key,label in (("adaptive_holdout","Adaptive holdout 2022–2025"),("adaptive_final","Adaptive 2026 evaluation"),("adaptive_shortlist","Pre-2026 shortlist"),("adaptive_capital","Capital simulation")):
         if key in st.session_state:

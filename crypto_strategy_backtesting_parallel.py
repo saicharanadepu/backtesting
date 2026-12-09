@@ -211,6 +211,17 @@ def running_report():
 
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
+    st.markdown("""<style>
+    .block-container {max-width: 1120px; padding: 2rem 2rem 2rem;}
+    [data-testid="stVerticalBlock"] {gap: .65rem;}
+    [data-testid="stMetric"] {border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 18px;}
+    [data-testid="stMetricValue"] {font-size: 1.45rem;}
+    [data-testid="stRadio"] [role="radiogroup"] {gap: .75rem; flex-wrap: wrap;}
+    [data-testid="stRadio"] [role="radiogroup"] label {padding: 7px 14px; border: 1px solid #cbd5e1; border-radius: 8px;}
+    h1 {font-size: 1.9rem !important; padding-bottom: .2rem !important;}
+    h3 {font-size: 1.15rem !important; padding: .35rem 0 !important;}
+    hr {margin: .5rem 0 !important;}
+    </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
@@ -239,7 +250,7 @@ def main():
     if page == "Results dashboard":
         dashboard()
         return
-    st.subheader("1. Select local BTC data")
+    st.subheader("Historical data")
     repo_root = Path(__file__).resolve().parent
     settings = Path.home() / ".btc_backtesting" / "settings.json"
     if "candle_dir" not in st.session_state:
@@ -305,8 +316,8 @@ def main():
     missing_modules = [name for name in required_modules
                        if not strategy_root or not (strategy_root / name).is_file()]
 
-    st.write(f"**Candle files found:** {len(candle_files)}")
-    if candle_files:
+    st.caption(f"{len(candle_files)} historical data file(s) selected")
+    if candle_files and not geometry_only:
         st.caption("Example files: " + ", ".join(x.name for x in candle_files[:8]))
         if any(x.suffix.lower() == ".zip" for x in candle_files):
             st.caption("Binance ZIP archives are supported; select a ZIP containing a kline CSV. For monthly data, select the relevant month archive or concatenate months before testing.")
@@ -314,10 +325,11 @@ def main():
         st.error("Strategy engine is incomplete. Missing required files: " + ", ".join(missing_modules))
         st.caption("The earlier green status was incorrect: the app had not checked that backtesting_lab/runner.py existed. Select the repository root containing both smc_monitor.py and backtesting_lab/runner.py.")
     else:
-        st.success("Strategy engine files detected.")
-        st.caption(f"Resolved strategy project root: {strategy_root}")
+        if not geometry_only:
+            st.success("Strategy engine files detected.")
+            st.caption(f"Resolved strategy project root: {strategy_root}")
 
-    st.subheader("2. Choose candle history and test settings")
+    st.subheader("Research settings")
     if not candle_files:
         st.info("Upload BTC data or select a path accessible to the Streamlit server.")
         return

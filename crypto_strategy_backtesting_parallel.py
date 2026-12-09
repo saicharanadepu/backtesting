@@ -566,10 +566,10 @@ def main():
                 found = found[found.detected_at >= start_ts].reset_index(drop=True)
                 progress_bar.progress(1.0)
                 status_text.write("Geometry scan complete")
-                names = ["Double Bottom","Double Top","Triple Bottom","Triple Top","Head and Shoulders","Inverse Head and Shoulders"]
+                names = [item[0] for item in PA_MODELS.values()]
                 counts = found.groupby("pattern").size().reindex(names,fill_value=0)
                 st.subheader("Pattern geometry results")
-                st.caption("Six experimental detectors; no entry, volume, regime or trade filters.")
+                st.caption("39 experimental detectors; no entry, volume, regime or trade filters.")
                 st.bar_chart(counts)
                 st.dataframe(counts.rename("Detections").reset_index(),hide_index=True)
                 st.dataframe(found,hide_index=True)

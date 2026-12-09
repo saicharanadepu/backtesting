@@ -20,7 +20,7 @@ def save_report(run_id, meta, results, trades):
 def direction_comparison(results, trades):
     st.subheader("BUY vs SELL performance comparison")
     st.caption("Independent runs are preferred. Combined runs can suppress opposite-side opportunities. Direction comparison uses resolved trades only; drawdown is realized cumulative R, not account equity.")
-    minimum=st.number_input("Minimum SL/TP2 outcomes per side for comparison",min_value=1,max_value=500,value=100)
+    minimum=st.number_input("Minimum SL/TP2 outcomes per side for comparison",min_value=1,max_value=250,value=100)
     if not {"Configuration","side","status","net_r"}.issubset(trades.columns):
         st.info("No direction-level trade data available.")
         return
@@ -114,18 +114,18 @@ def dashboard():
         df[c]=pd.to_numeric(df.get(c,pd.Series(index=df.index,dtype=float)),errors="coerce")
     a,b,c=st.columns(3)
     states=a.multiselect("Execution status",sorted(df.State.dropna().unique()))
-    minimum=b.number_input("Minimum resolved trades",0,500,0)
+    minimum=b.number_input("Minimum resolved trades",0,250,0)
     wr=c.slider("Minimum win rate (%)",0,100,0)
     a,b,c=st.columns(3)
     search=a.text_input("Strategy ID contains")
     profitable=b.checkbox("Positive Net R only")
-    target=c.checkbox("500 trades reached only")
+    target=c.checkbox("250 trades reached only")
     if states: df=df[df.State.isin(states)]
     if minimum: df=df[df.Resolved>=minimum]
     if wr: df=df[df["Win rate %"]>=wr]
     if search: df=df[df.Strategy.str.contains(search,case=False,regex=False)]
     if profitable: df=df[df["Net R"]>0]
-    if target: df=df[df.Resolved>=500]
+    if target: df=df[df.Resolved>=250]
     sort=st.selectbox("Rank by",["Net R","Win rate %","Resolved","Wins","Losses"])
     df=df.sort_values(sort,ascending=False,na_position="last")
     n=df.Resolved.sum(); wins=df.Wins.sum()
@@ -141,7 +141,7 @@ def dashboard():
     a.metric("Net R",f"{net:,.2f}")
     b.metric("Profitable configurations",int((df["Net R"]>0).sum()))
     c.metric("Resolved outcomes",int(n))
-    d.metric("500 trades reached",int((df.Resolved>=500).sum()))
+    d.metric("250 trades reached",int((df.Resolved>=250).sum()))
     left,right=st.columns(2)
     with left:
         st.subheader("Trade outcomes")

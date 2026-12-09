@@ -48,7 +48,8 @@ def overview():
     rows=[]
     for r in completed:
         m=json.loads(r["metrics"] or "{}"); scope=json.loads(r["scope"])
-        rows.append(dict(timeframe=r["timeframe"],direction=r["side"],version=r["version"],stage=scope.get("stage"),win_pct=m.get("win_rate"),loss_pct=m.get("loss_rate"),wins=m.get("wins"),losses=m.get("losses"),closed=m.get("closed"),net_r=m.get("net_r"),profit_factor=m.get("profit_factor"),qualification=m.get("qualification"),configuration=r["config_id"],execution=r["id"],start=scope.get("start"),end=scope.get("end")))
+        snapshot=json.loads(r["snapshot"]); params=snapshot.get("parameters",{})
+        rows.append(dict(method=params.get("method","Unknown"),parameters_json=json.dumps(params,sort_keys=True),scope_json=json.dumps(scope,sort_keys=True),drawdown_r=m.get("drawdown_r"),strategy=r["strategy"],timeframe=r["timeframe"],direction=r["side"],version=r["version"],stage=scope.get("stage"),win_pct=m.get("win_rate"),loss_pct=m.get("loss_rate"),wins=m.get("wins"),losses=m.get("losses"),closed=m.get("closed"),net_r=m.get("net_r"),profit_factor=m.get("profit_factor"),qualification=m.get("qualification"),configuration=r["config_id"],execution=r["id"],start=scope.get("start"),end=scope.get("end")))
     if not rows:
         st.info("No completed executions for this strategy."); return
     d=pd.DataFrame(rows)
@@ -62,18 +63,22 @@ def overview():
     stage=c.selectbox("Stage",["All"]+sorted(d.stage.dropna().unique()),key="rw_stage")
     for k,v in (("timeframe",tf),("direction",side),("stage",stage)):
         if v!="All": d=d[d[k]==v]
+    cohorts=sorted(d.scope_json.unique())
+    if len(cohorts)>1:
+        cohort=st.selectbox("Comparable test scope",cohorts,format_func=lambda v: f'{json.loads(v).get("stage")} | {json.loads(v).get("start")}–{json.loads(v).get("end")} | {str(json.loads(v).get("engine_version"))[:12]} | {str(json.loads(v).get("dataset_hash"))[:12]}',key="rw_cohort")
+        d=d[d.scope_json==cohort]
     st.subheader("Best configurations by timeframe")
     minimum=st.number_input("Minimum closed trades",min_value=1,value=100,step=10,key="rw_min_closed")
     eligible=d[(d.closed.fillna(0)>=minimum)&d.net_r.notna()].copy()
     if not eligible.empty:
         eligible=eligible.sort_values(["net_r","win_pct"],ascending=False).drop_duplicates(["timeframe","direction"])
         eligible["status"]=eligible.net_r.map(lambda v:"Profitable in sample" if v>0 else "Not profitable")
-        st.dataframe(eligible[["timeframe","direction","win_pct","loss_pct","closed","net_r","profit_factor","status"]].round(2),hide_index=True)
+        st.dataframe(eligible[["timeframe","direction","method","win_pct","loss_pct","closed","net_r","profit_factor","status"]].round(2),hide_index=True)
         st.caption("Ranked by net R within the selected filters. Training results are not independently validated.")
     else:
         st.info("No configurations meet the minimum trade count.")
     with st.expander("All individual configuration results"):
-        st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
+        st.dataframe(d[["timeframe","direction","method","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
     if d.empty: return
     lookup={r["id"]:r for r in completed}
     chosen=st.selectbox("Inspect saved execution",d.execution.tolist(),format_func=lambda k: f'{lookup[k]["timeframe"]} | {lookup[k]["side"]} | {lookup[k]["version"]} | {k[:8]}',key="rw_execution")

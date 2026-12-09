@@ -82,12 +82,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     st.session_state.pop("geometry_optimization",None)
     if start<=a and end>=b:
         stage(7,"V16–V19 · Training-only optimization")
-        from local_geometry_optimization import optimize
+        from local_geometry_optimization import optimize,SimulationCache
         opt_progress=st.progress(0)
         def opt_update(done,total):
             check_cancel()
             opt_progress.progress(done/total)
-        optimization=optimize(frame,found,a,b,opt_update)
+        simulation_cache=SimulationCache()
+        optimization=optimize(frame,found,a,b,opt_update,cache=simulation_cache)
         save("geometry_training_optimization",optimization)
         st.session_state["geometry_optimization"]=optimization
         stage(8,"V20–V22 · Confirmation and adaptive research")
@@ -96,7 +97,9 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         def adaptive_update(n,total):
             check_cancel()
             adaptive_progress.progress(n/max(1,total))
-        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update)
+        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache)
+        st.caption(f"Simulation cache: {simulation_cache.hits} reused, {simulation_cache.misses} calculated; {simulation_cache.bytes/1024**2:.1f} MiB retained")
+        del simulation_cache
         adaptive["timeframe"]=tf
         save("geometry_adaptive_"+tf,adaptive)
         st.session_state["geometry_adaptive"]=adaptive

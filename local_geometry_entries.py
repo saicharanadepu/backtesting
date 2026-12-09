@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80):
+def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80, buffer=.25, max_risk=float('inf'), nearest=False):
     t=candles.timestamp.to_numpy()
     o,h,l,c=(candles[x].to_numpy(float) for x in ("open","high","low","close"))
     prev=np.r_[c[:1],c[:-1]]
@@ -22,10 +22,14 @@ def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horiz
             if method in ("Retest","Strong Retest"):
                 b=int(np.searchsorted(t,f["breakout_at"]))
                 start=max(start,b)
-            stop=float(min(l[start:i+1])-.25*atr[i] if side==1 else max(h[start:i+1])+.25*atr[i])
+            if nearest:
+                series=l if side==1 else -h
+                pivots=[j for j in range(max(start,2),i-1) if series[j]<min(series[j-2:j]) and series[j]<min(series[j+1:j+3])]
+                if pivots: start=pivots[-1]
+            stop=float(min(l[start:i+1])-buffer*atr[i] if side==1 else max(h[start:i+1])+buffer*atr[i])
             entry=float(o[i+1]*(1+side*slippage))
             risk=side*(entry-stop)
-            if risk<=0: continue
+            if risk<=0 or risk/atr[i]>max_risk: continue
             target=entry+side*rr*risk
             end=min(len(t),i+1+horizon)
             status="CENSORED" if end<len(t) or end-i-1<horizon else "TIMEOUT"
@@ -56,3 +60,16 @@ def summarize_entries(trades):
             censored=int((g.status=="CENSORED").sum()),win_rate=100*(resolved.status=="TP").mean() if len(resolved) else np.nan,
             net_r=closed.net_r.sum(),mean_r=closed.net_r.mean()))
     return pd.DataFrame(rows)
+
+def compare_risk(candles, formations):
+    results=[]
+    for buffer in (.1,.25,.5):
+        trades=simulate_entries(candles,formations,buffer=buffer,nearest=True)
+        for cap in (2,3,4,6):
+            subset=trades[trades.risk_atr<=cap]
+            report=summarize_entries(subset)
+            if report.empty: continue
+            report["buffer_atr"]=buffer
+            report["max_risk_atr"]=cap
+            results.append(report)
+    return pd.concat(results,ignore_index=True) if results else pd.DataFrame()

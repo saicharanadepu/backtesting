@@ -658,6 +658,8 @@ def main():
                     return h.hexdigest()
                 identity=digest.hexdigest()
                 run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
+                st.session_state["geometry_export_run"]=str(run_root)
+                st.session_state.pop("report_bundle",None)
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
                 stop_file.unlink(missing_ok=True)

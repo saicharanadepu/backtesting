@@ -17,13 +17,21 @@ def run_pipeline(found,frame,step,start,end,tf):
     from local_geometry_validation import freeze,validate
     output=Path.home()/".btc_backtesting"/"geometry_reports"
     output.mkdir(parents=True,exist_ok=True)
+    if frame.empty or frame.timestamp.min()>start or frame.timestamp.max()+step<end:
+        raise ValueError("Incomplete candle coverage for selected period")
     progress=st.progress(0)
     status=st.empty()
     def stage(n,label):
-        progress.progress(n/6)
+        progress.progress(n/9)
         status.write(label)
     def save(name,df):
-        df.to_csv(output/(name+".csv"),index=False)
+        target=output/(name+".csv")
+        temp=target.with_name(target.name+"."+uuid.uuid4().hex+".tmp")
+        try:
+            df.to_csv(temp,index=False)
+            os.replace(temp,target)
+        finally:
+            temp.unlink(missing_ok=True)
     stage(0,"V8 · Entry simulation")
     trades=simulate_entries(frame,found); summary=summarize_entries(trades)
     st.session_state["geometry_trade_review"]=(trades,summary)
@@ -61,7 +69,7 @@ def run_pipeline(found,frame,step,start,end,tf):
                 result=validate(details,registry,lo,hi)
                 save("geometry_validation_"+label,result)
                 st.session_state["v13_validation_"+label]=result
-    status.write("V14–V15 · Pattern audit and trade diagnostics")
+    stage(6,"V14–V15 · Pattern audit and trade diagnostics")
     from local_pattern_diagnostics import audit_patterns,diagnose_trades
     audit=audit_patterns(found)
     diagnostics=diagnose_trades(frame,details[details.stop_version=="V8"])
@@ -70,7 +78,7 @@ def run_pipeline(found,frame,step,start,end,tf):
     st.session_state["geometry_diagnostics"]=(audit,diagnostics)
     st.session_state.pop("geometry_optimization",None)
     if start<=a and end>=b:
-        status.write("V16–V19 · Training-only optimization")
+        stage(7,"V16–V19 · Training-only optimization")
         from local_geometry_optimization import optimize
         opt_progress=st.progress(0)
         def opt_update(done,total):
@@ -78,7 +86,7 @@ def run_pipeline(found,frame,step,start,end,tf):
         optimization=optimize(frame,found,a,b,opt_update)
         save("geometry_training_optimization",optimization)
         st.session_state["geometry_optimization"]=optimization
-        status.write("V20–V22 · Confirmation and adaptive research")
+        stage(8,"V20–V22 · Confirmation and adaptive research")
         from local_geometry_optimization import adaptive_candidates
         adaptive_progress=st.progress(0)
         adaptive=adaptive_candidates(frame,found,optimization,a,b,lambda n,total:adaptive_progress.progress(n/max(1,total)))
@@ -92,36 +100,41 @@ def run_pipeline(found,frame,step,start,end,tf):
             candidates=adaptive[adaptive.qualification=="TRAINING_PASS"].drop_duplicates(KEYS).copy()
             candidates["candidate_id"]=range(len(candidates))
             if not candidates.empty:
-                with registry_file.open("x",encoding="utf-8") as handle:
-                    candidates.to_csv(handle,index=False)
-        if registry_file.exists():
-            candidates=pd.read_csv(registry_file)
-            # OFF is a literal filter setting.
-            candidates["momentum"]=candidates["momentum"].fillna("OFF")
-            cutoff=ts("2026-01-01")
-            if start<=b and end>=cutoff:
-                holdout,ledger=evaluate(frame,found,candidates,b,cutoff)
-                save("adaptive_holdout_"+tf,holdout)
-                st.session_state["adaptive_holdout"]=holdout
-                passed=candidates[candidates.candidate_id.isin(holdout.loc[holdout.status=="PASS","candidate_id"])] if not holdout.empty else candidates.iloc[:0]
-                if end>cutoff and not passed.empty:
-                    final,final_ledger=evaluate(frame,found,passed,cutoff,end)
-                    save("adaptive_final_evaluation_"+tf,final)
-                    st.session_state["adaptive_final"]=final
-                    # Simulate all pre-2026 shortlisted candidates, regardless of final outcome.
-                    st.session_state["adaptive_shortlist"]=passed
-                    capital=capital_simulation(final_ledger)
-                    save("adaptive_capital_"+tf,capital)
-                    st.session_state["adaptive_capital"]=capital
-                    qualified=final[final.status=="PASS"].copy()
-                    qualified["approval"]="PAPER_TRADING_REQUIRED"
-                    save("adaptive_qualified_"+tf,qualified)
-
-
+                temp=registry_file.with_name(registry_file.name+"."+uuid.uuid4().hex+".tmp")
+                try:
+                    candidates.to_csv(temp,index=False)
+                    os.link(temp,registry_file)
+                finally:
+                    temp.unlink(missing_ok=True)
 
     else:
-        st.info("V16–V19 skipped: scan must cover the complete 2021 training period.")
-    stage(6,"Research complete. Open Step 2 or Step 3 to review results.")
+        st.info("Training optimization skipped; existing frozen candidates can still be validated.")
+    from local_adaptive_validation import evaluate,capital_simulation,KEYS
+    registry_file=output/("adaptive_training_registry_"+tf+".csv")
+    if registry_file.exists():
+        candidates=pd.read_csv(registry_file)
+        # OFF is a literal filter setting.
+        candidates["momentum"]=candidates["momentum"].fillna("OFF")
+        cutoff=ts("2026-01-01")
+        if start<=b and end>=cutoff:
+            holdout,ledger=evaluate(frame,found,candidates,b,cutoff)
+            save("adaptive_holdout_"+tf,holdout)
+            st.session_state["adaptive_holdout"]=holdout
+            passed=candidates[candidates.candidate_id.isin(holdout.loc[holdout.status=="PASS","candidate_id"])] if not holdout.empty else candidates.iloc[:0]
+            if end>cutoff and not passed.empty:
+                final,final_ledger=evaluate(frame,found,passed,cutoff,end)
+                save("adaptive_final_evaluation_"+tf,final)
+                st.session_state["adaptive_final"]=final
+                # Simulate all pre-2026 shortlisted candidates, regardless of final outcome.
+                st.session_state["adaptive_shortlist"]=passed
+                capital=capital_simulation(final_ledger)
+                save("adaptive_capital_"+tf,capital)
+                st.session_state["adaptive_capital"]=capital
+                qualified=final[final.status=="PASS"].copy()
+                qualified["approval"]="PAPER_TRADING_REQUIRED"
+                save("adaptive_qualified_"+tf,qualified)
+
+    stage(9,"Research complete. Open Step 2 or Step 3 to review results.")
 
 def research_page():
     st.header("Step 2 · Strategy research")

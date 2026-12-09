@@ -87,7 +87,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     save("geometry_trade_diagnostics",diagnostics)
     st.session_state["geometry_diagnostics"]=(audit,diagnostics)
     st.session_state.pop("geometry_optimization",None)
-    if start<=a and end>=b:
+    if end>start:
+        train_start,train_end=start,end
         stage(7,"V16–V19 · Training-only optimization")
         from local_geometry_optimization import optimize,SimulationCache,ExperimentCheckpoint
         opt_progress=st.progress(0)
@@ -96,13 +97,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             opt_progress.progress(done/total)
         simulation_cache=SimulationCache()
         experiment_checkpoint=ExperimentCheckpoint(reports/"experiments") if report_dir is not None else None
-        optimization=optimize(frame,found,a,b,opt_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
+        optimization=optimize(frame,found,train_start,train_end,opt_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         save("geometry_training_optimization",optimization)
         from research_capture import capture_training,frame_digest
         import hashlib
         engine_files=("local_geometry_optimization.py","local_geometry_entries.py","local_geometry_validation.py","local_pattern_geometry.py")
         engine_version=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in engine_files)).hexdigest()
-        capture_scope=dict(dataset_hash=frame_digest(frame,found),start=a,end=b,engine_version=engine_version,stage="training",asset="BTC")
+        capture_scope=dict(dataset_hash=frame_digest(frame,found),start=train_start,end=train_end,engine_version=engine_version,stage="training",asset="BTC")
         capture_training(optimization,tf,capture_scope,"V16-V19")
         st.session_state["geometry_optimization"]=optimization
         stage(8,"V20–V22 · Confirmation and adaptive research")
@@ -111,7 +112,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         def adaptive_update(n,total):
             check_cancel()
             adaptive_progress.progress(n/max(1,total))
-        adaptive=adaptive_candidates(frame,found,optimization,a,b,adaptive_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
+        adaptive=adaptive_candidates(frame,found,optimization,train_start,train_end,adaptive_update,cache=simulation_cache,checkpoint=experiment_checkpoint)
         st.caption(f"Simulation cache: {simulation_cache.hits} reused, {simulation_cache.misses} calculated; {simulation_cache.bytes/1024**2:.1f} MiB retained")
         del simulation_cache
         adaptive["timeframe"]=tf
@@ -121,7 +122,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         from local_adaptive_validation import evaluate,capital_simulation,KEYS
         status.write("V23–V25 · Fixed candidate holdout evaluation")
         registry_file=output/("adaptive_training_registry_"+tf+".csv")
-        if not registry_file.exists() and not adaptive.empty:
+        if train_start==a and train_end==b and not registry_file.exists() and not adaptive.empty:
             candidates=adaptive[adaptive.qualification=="TRAINING_PASS"].drop_duplicates(KEYS).copy()
             candidates["candidate_id"]=range(len(candidates))
             if not candidates.empty:
@@ -133,7 +134,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                     temp.unlink(missing_ok=True)
 
     else:
-        st.caption("Training not run: the selected period must cover all of 2021. Existing frozen candidates can be validated when the required validation period is available.")
+        st.caption("Training not run: invalid selected date range.")
     from local_adaptive_validation import evaluate,capital_simulation,KEYS
     registry_file=output/("adaptive_training_registry_"+tf+".csv")
     if registry_file.exists():

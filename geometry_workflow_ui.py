@@ -305,6 +305,10 @@ def research_page():
     with st.expander("Validation and qualification",expanded=False):
         if st.checkbox("Load qualification evidence",key="load_research_qualification"):
             render_qualification()
+    from research_final_selection import render_final_selection
+    with st.expander("Final strategy selection",expanded=False):
+        if st.checkbox("Load timeframe candidates",key="load_final_selection"):
+            render_final_selection()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

@@ -211,11 +211,15 @@ def running_report():
 
 def main():
     st.set_page_config(page_title="Crypto Strategy Backtesting Studio", layout="wide")
-    st.title("Crypto Strategy Backtesting Studio")
-    st.caption("LOCAL V13 | Three-step research workflow")
-    st.caption("Local historical research • no production ledger writes • closed-candle execution")
+    st.title("BTC Research Studio")
+    st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
-    page = st.radio("Workspace", ["Step 1 · Data & patterns", "Step 2 · Strategy research", "Step 3 · Validation", "Run backtest", "Results dashboard", "Patterns & Learning", "BTC Notes"], horizontal=True, label_visibility="collapsed", key="workspace_navigation")
+    nav=st.radio("Workspace",["Setup","Execution","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    page={"Setup":"Step 1 · Data & patterns","Execution":"Running report","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
+    with st.sidebar.expander("Advanced workspace"):
+        legacy=st.selectbox("Open legacy view",["None","Run backtest","Results dashboard","Step 2 · Strategy research","BTC Notes"])
+    if legacy!="None": page=legacy
+    geometry_only=page=="Step 1 · Data & patterns"
     st.divider()
     if page in ("Step 2 · Strategy research","Step 3 · Validation"):
         from geometry_workflow_ui import research_page,validation_page
@@ -262,8 +266,8 @@ def main():
                 choose_folder("candle_dir", "Select candle folder")
             candle_dir = st.text_input("Candle file or folder path", key="candle_dir")
     with c2:
-        st.markdown("**Strategy Python files**")
-        strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir")
+        with st.expander("Advanced data and strategy settings"):
+            strategy_dir = st.text_input("Strategy-code folder path", key="strategy_dir")
     source = Path(candle_dir).expanduser() if candle_dir else None
     candle_files = ([source] if source.is_file() else discover_candles(source) if source.is_dir() else []) if source else []
     if mode == "Saved uploads":
@@ -291,7 +295,8 @@ def main():
     elif candle_files and source:
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"data":str(source.resolve())}))
-    rebuild_cache = st.checkbox("Rebuild local candle cache", value=False)
+    with st.expander("Cache settings"):
+        rebuild_cache = st.checkbox("Rebuild local candle cache", value=False)
     selected_strategy_folder = Path(strategy_dir) if strategy_dir else None
     strategy_root = find_strategy_root(selected_strategy_folder) if selected_strategy_folder else None
     required_modules = ["smc_strategy_registry.py", "smc_monitor.py", "btc_reversal.py",
@@ -397,30 +402,42 @@ def main():
         "The selected test and warmup window will be validated when you click Run Backtest."
     )
 
-    c = st.columns(3)[2]
-    entry_tf = c.selectbox("Entry timeframe", ["1M","5M","15M","30M","1H","4H","1D"], index=1 if common_step <= 300 else 0)
-    family = st.selectbox("Strategy family", ["All", "SMC", "DOW", "PA"])
-    run_mode = st.selectbox("Run mode", ["All selected configurations", "One configuration first"])
+    if geometry_only:
+        entry_tf="15M"
+        family="All"
+        run_mode="All selected configurations"
+        htf_enabled=False
+        confirmation_frames=[]
+        frame_seconds={"1M":60,"5M":300,"15M":900,"30M":1800,"1H":3600,"4H":14400,"1D":86400}
+        a,b,c=st.columns(3)
+        a.metric("Asset","BTCUSDT")
+        b.metric("Pattern rules",39)
+        c.metric("Direction","BUY + SELL")
+    else:
+        c = st.columns(3)[2]
+        entry_tf = c.selectbox("Entry timeframe", ["1M","5M","15M","30M","1H","4H","1D"], index=1 if common_step <= 300 else 0)
+        family = st.selectbox("Strategy family", ["All", "SMC", "DOW", "PA"])
+        run_mode = st.selectbox("Run mode", ["All selected configurations", "One configuration first"])
 
 
-    frame_seconds = {"1M":60, "5M":300, "15M":900, "30M":1800,
-                     "1H":3600, "4H":14400, "6H":21600, "12H":43200,
-                     "1D":86400, "1W":604800}
-    htf_enabled = st.checkbox("Enable higher-timeframe (HTF) confirmation", value=False)
-    htf_choices = [name for name, seconds in frame_seconds.items()
-                   if seconds > frame_seconds[entry_tf]]
-    confirmation_frames = []
-    if htf_enabled:
-        default_htfs = [x for x in ["1H", "4H"] if x in htf_choices][:1]
-        confirmation_frames = st.multiselect(
-            "HTF confirmation timeframe(s)", htf_choices, default=default_htfs,
-            help="Only fully closed HTF candles are used. Signals must align with every selected HTF."
-        )
-        if not confirmation_frames:
-            st.warning("HTF is enabled but no higher timeframe is selected. Choose at least one HTF.")
-    st.caption("Entry timeframe: " + entry_tf + " | HTF confirmation: " +
-               (", ".join(confirmation_frames) if htf_enabled and confirmation_frames else
-                ("Enabled — not configured" if htf_enabled else "Off")))
+        frame_seconds = {"1M":60, "5M":300, "15M":900, "30M":1800,
+                         "1H":3600, "4H":14400, "6H":21600, "12H":43200,
+                         "1D":86400, "1W":604800}
+        htf_enabled = st.checkbox("Enable higher-timeframe (HTF) confirmation", value=False)
+        htf_choices = [name for name, seconds in frame_seconds.items()
+                       if seconds > frame_seconds[entry_tf]]
+        confirmation_frames = []
+        if htf_enabled:
+            default_htfs = [x for x in ["1H", "4H"] if x in htf_choices][:1]
+            confirmation_frames = st.multiselect(
+                "HTF confirmation timeframe(s)", htf_choices, default=default_htfs,
+                help="Only fully closed HTF candles are used. Signals must align with every selected HTF."
+            )
+            if not confirmation_frames:
+                st.warning("HTF is enabled but no higher timeframe is selected. Choose at least one HTF.")
+        st.caption("Entry timeframe: " + entry_tf + " | HTF confirmation: " +
+                   (", ".join(confirmation_frames) if htf_enabled and confirmation_frames else
+                    ("Enabled — not configured" if htf_enabled else "Off")))
     if missing_modules:
         st.info("Select the folder containing the complete existing strategy project before execution.")
         return
@@ -433,7 +450,7 @@ def main():
         importlib.invalidate_caches()
         from smc_strategy_registry import STRATEGIES, configuration_ids
         from local_direction_runner import run_batch, DEFAULT_RESULTS, FRAMES, strategy_id, compatible_detect
-        st.caption("Runner source: " + str(sys.modules['local_direction_runner'].__file__))
+        if not geometry_only: st.caption("Runner source: " + str(sys.modules['local_direction_runner'].__file__))
         from backtesting_lab.context import build_context
         if "progress" not in inspect.signature(run_batch).parameters:
             st.error(
@@ -444,15 +461,15 @@ def main():
             return
         from local_price_action import MODELS as PA_MODELS
         all_ids = sorted(set(configuration_ids()) | set(PA_MODELS))
-        st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
-        st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
+        if not geometry_only: st.caption(f"Strategy registry: {len(all_ids)} total configurations · {len(STRATEGIES)} base strategies")
+        if not geometry_only: st.caption(f"Registry source: {sys.modules['smc_strategy_registry'].__file__}")
         baseline_ids = set(configuration_ids())
         expected_btc = {sid for sid in STRATEGIES if sid != "DOW09"}
         present_btc = {sid.split(":")[0] for sid in baseline_ids}
         counts_ok = all(sum(x.split(":")[0] == sid for x in baseline_ids) == 11 for sid in expected_btc)
         if len(baseline_ids) == 297 and present_btc == expected_btc and len(expected_btc) == 27 and counts_ok:
-            st.info("BTC-only registry: 297 configurations. DOW09 (11 configurations requiring ETH history) is excluded.")
-        elif family != "PA" and len(baseline_ids) < 308:
+            if not geometry_only: st.info("BTC-only registry: 297 configurations. DOW09 (11 configurations requiring ETH history) is excluded.")
+        elif not geometry_only and family != "PA" and len(baseline_ids) < 308:
             st.warning(f"Registry coverage: {len(baseline_ids)}/308 baseline configurations. Missing configurations are not included.")
         ids = [sid for sid in all_ids if family == "All" or sid.startswith(family)]
     except Exception as exc:

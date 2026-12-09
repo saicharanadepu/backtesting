@@ -29,7 +29,7 @@ def import_report(data, filename, timeframe, registry=None):
     if "timeframe" in report and not report.timeframe.astype(str).eq(timeframe).all():
         raise ValueError("Timeframe mismatch")
     for col in ("buffer_atr","rr","max_risk_atr","net_r","profit_factor","drawdown_r","win_pct","loss_pct","volume_threshold","body_atr"):
-        if col in report: report[col]=pd.to_numeric(report[col],errors="raise")
+        if col in report: report[col]=pd.to_numeric(report[col].replace("",float("nan")),errors="raise")
     # Report hash is provenance, not an OHLCV fingerprint. Never match live runs.
     fingerprint=hashlib.sha256(data).hexdigest()
     scope=dict(dataset_hash="legacy-report:"+fingerprint,start="UNKNOWN",end="UNKNOWN",
@@ -58,3 +58,27 @@ def render_migration():
                 results.append(dict(report=name,imported=None,status=str(exc)))
         st.dataframe(pd.DataFrame(results),hide_index=True)
     st.caption("Identical report bytes are deduplicated. Different report files may contain overlapping experiments; unknown provenance prevents safe cross-report deduplication.")
+
+def recover_saved_reports(registry=None):
+    """Incremental local recovery. Mark a file only after successful capture."""
+    registry=registry or ResearchRegistry()
+    root=Path.home()/".btc_backtesting"/"geometry_reports"
+    with registry.connect() as db:
+        db.execute("CREATE TABLE IF NOT EXISTS recovered_reports (fingerprint TEXT PRIMARY KEY, filename TEXT NOT NULL)")
+    results=[]
+    paths=sorted(set(root.rglob("geometry_training_optimization_*.csv"))|set(root.rglob("geometry_adaptive_*.csv")))
+    for path in paths:
+        try:
+            data=path.read_bytes()
+            tf=path.stem.rsplit("_",1)[-1]
+            if tf not in ("1M","5M","15M","30M","1H","4H","6H","12H","1D","1W"): raise ValueError("Unknown timeframe")
+            key=hashlib.sha256(path.name.encode()+b"\\0"+data).hexdigest()
+            with registry.connect() as db:
+                if db.execute("SELECT 1 FROM recovered_reports WHERE fingerprint=?",(key,)).fetchone(): continue
+            count=import_report(data,path.name,tf,registry)
+            with registry.connect() as db:
+                db.execute("INSERT OR IGNORE INTO recovered_reports VALUES (?,?)",(key,path.name))
+            results.append(dict(report=str(path.relative_to(root)),imported=count,status="Recovered"))
+        except Exception as exc:
+            results.append(dict(report=str(path),imported=0,status=str(exc)))
+    return results

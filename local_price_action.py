@@ -96,8 +96,10 @@ def detect_price_action(d, side, sid, atr_buffer=.25, use_volume=True):
             if method is None: continue
             price=float(c.iloc[j]); stop=low-atr_buffer*a; risk=price-stop
             if not 0<risk<=4*a: continue
-            chosen=(j,method,price,stop,risk,v)
-            break
+            # Emit eligible entries on their own confirmed candle; runner deduplicates accepted setups.
+            if j==k:
+                chosen=(j,method,price,stop,risk,v)
+                break
         if chosen is None or chosen[0]!=k: continue
         _,method,price,stop,risk,v=chosen
         out.update({"Stage":"RETEST","Entry method":method,"RVOL":v if math.isfinite(v) else None,"Volume filter":use_volume,"Reason":f"{name}: {method}, RVOL={v:.2f}","Setup timestamp":int(d.timestamp.iloc[i]),"Reference entry":side*price,"Stop":side*stop,"TP2":side*(price+2*risk),"Signal UTC":str(pd.to_datetime(d.timestamp.iloc[k],unit="s",utc=True))})

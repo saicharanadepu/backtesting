@@ -1,5 +1,6 @@
 """Local BTC 1M baseline runner; no production ledger writes."""
 import json
+from local_trade_rca import observe, diagnose, post_stop
 import sqlite3
 from pathlib import Path
 from smc_monitor import advance, MODELS, detect, strategy_id as base_strategy_id
@@ -69,7 +70,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
-    if model in PA_MODELS: sid += ":VOL" if use_volume else ":NO_VOL"
+    if model in PA_MODELS: sid += ":RCA1:VOL" if use_volume else ":RCA1:NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -114,10 +115,16 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
             t=int(bar.timestamp)
             if t<=state["cursor"] or t<start: continue
             if t>=end: break
+            if model in PA_MODELS:
+                for past in state["trades"][-21:]:
+                    post_stop(past,bar,step)
             closed_trade=False
             row=state["active"]
             if row:
                 advance(row,bar,step)
+                if model in PA_MODELS:
+                    observe(row,bar)
+                    diagnose(row)
                 if row["status"]!="PENDING":
                     state["trades"].append(row)
                     closed_trade=True

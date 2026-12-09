@@ -281,6 +281,10 @@ def research_page():
     with st.expander("Performance improvement intelligence",expanded=False):
         if st.checkbox("Load improvement comparison",key="load_research_improvement"):
             render_improvement()
+    from research_failure_ui import render_failure_intelligence
+    with st.expander("Failure intelligence",expanded=False):
+        if st.checkbox("Load failure diagnostics",key="load_research_failure"):
+            render_failure_intelligence()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

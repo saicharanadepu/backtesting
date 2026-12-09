@@ -71,7 +71,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
-    if model in PA_MODELS: sid += ":STRICT4:VOL" if use_volume else ":STRICT4:NO_VOL"
+    if model in PA_MODELS: sid += ":SCENARIO6:VOL" if use_volume else ":SCENARIO6:NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -194,8 +194,38 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         noise=float(closes.diff().abs().iloc[-20:].sum())
                         efficiency=change/noise if noise>0 else 0.0
                         candidate["market_regime"]="UP" if efficiency>=.25 else "DOWN" if efficiency<=-.25 else "SIDEWAYS"
-                        if candidate["market_regime"] != ("UP" if side==1 else "DOWN"):
+                        # V6: classify each confirmed pattern in its market context.
+                        name=PA_MODELS[model][0]
+                        regime=candidate["market_regime"]
+                        aligned=regime==("UP" if side==1 else "DOWN")
+                        method=candidate["entry_method"]
+                        continuation=any(x in name for x in ("Flag Continuation","Pennant"))
+                        breakout=any(x in name for x in ("Breakout","Breakdown","Triangle","Compression","Flip","Rectangle"))
+                        confirmed=method in ("Breakout","Retest")
+                        if continuation:
+                            scenario="Continuation"
+                            allowed=aligned
+                        elif breakout:
+                            scenario="Breakout retest" if method=="Retest" else "Breakout"
+                            allowed=aligned or confirmed
+                        elif regime=="SIDEWAYS":
+                            scenario="Range rejection"
+                            allowed=confirmed
+                        elif aligned:
+                            scenario="Trend-aligned pattern"
+                            allowed=True
+                        else:
+                            scenario="Countertrend reversal"
+                            allowed=confirmed
+                        candidate["market_scenario"]=scenario
+                        candidate["directional_efficiency"]=float(efficiency)
+                        candidate["scenario_decision"]="Accepted" if allowed else "Rejected: insufficient scenario confirmation"
+                        counts=state.setdefault("scenario_counts",{})
+                        count_key=scenario+":"+("accepted" if allowed else "rejected")
+                        counts[count_key]=counts.get(count_key,0)+1
+                        if not allowed:
                             continue
+                        candidate["entry_reason"] += " | "+scenario+" | "+str(method)
                         candidates.append(candidate)
                     else:
                         state["active"]=candidate

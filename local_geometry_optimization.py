@@ -4,7 +4,34 @@ import pandas as pd
 from local_geometry_entries import simulate_entries
 from local_geometry_validation import metrics
 
-def optimize(candles,formations,start,end,progress=None):
+class SimulationCache:
+    """Run-local bounded LRU; never share across datasets or date windows."""
+    def __init__(self, max_bytes=64*1024*1024):
+        from collections import OrderedDict
+        self.items=OrderedDict()
+        self.max_bytes=max_bytes
+        self.bytes=0
+        self.hits=0
+        self.misses=0
+
+    def get(self,frame,found,buffer,nearest,rr):
+        key=(float(buffer),bool(nearest),float(rr))
+        if key in self.items:
+            self.hits+=1
+            self.items.move_to_end(key)
+            return self.items[key][0].copy()
+        self.misses+=1
+        result=simulate_entries(frame,found,buffer=buffer,nearest=nearest,rr=rr)
+        size=int(result.memory_usage(index=True,deep=True).sum())
+        if size<=self.max_bytes:
+            while self.items and self.bytes+size>self.max_bytes:
+                _,(_,old)=self.items.popitem(last=False)
+                self.bytes-=old
+            self.items[key]=(result.copy(),size)
+            self.bytes+=size
+        return result
+
+def optimize(candles,formations,start,end,progress=None,cache=None):
     # Restrict both inputs to training cutoff; preserve pre-period warmup.
     frame=candles[candles.timestamp<end].reset_index(drop=True)
     found=formations[(formations.detected_at>=start)&(formations.detected_at<end)]
@@ -20,7 +47,7 @@ def optimize(candles,formations,start,end,progress=None):
     rows=[]
     for k,(experiment,buffer,nearest,rr) in enumerate(settings):
         if progress: progress(k,len(settings))
-        trades=simulate_entries(frame,found,buffer=buffer,nearest=nearest,rr=rr)
+        trades=cache.get(frame,found,buffer,nearest,rr) if cache is not None else simulate_entries(frame,found,buffer=buffer,nearest=nearest,rr=rr)
         trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
         trades["regime"]=trades.signal_at.map(regime)
         for cap in ((2.,3.,4.,6.,np.inf) if experiment=="stop" else (np.inf,)):
@@ -54,7 +81,7 @@ def filter_confirmations(trades,features,volume=0,momentum="OFF",body=0):
     if body: keep &= x.body_atr*x.side>=body
     return x.loc[keep]
 
-def adaptive_candidates(candles,formations,report,start,end,progress=None):
+def adaptive_candidates(candles,formations,report,start,end,progress=None,cache=None):
     if report.empty: return pd.DataFrame()
     frame=candles[candles.timestamp<end].reset_index(drop=True)
     found=formations[(formations.detected_at>=start)&(formations.detected_at<end)]
@@ -69,7 +96,7 @@ def adaptive_candidates(candles,formations,report,start,end,progress=None):
     filters=[(0,"OFF",0)]+[(v,"OFF",0) for v in (1,1.2,1.5,2,3)]+[(0,"RSI",0)]+[(0,"OFF",b) for b in (.25,.5,.75,1)]+[(1.5,"RSI",.5)]
     for i,((buffer,nearest,rr),configs) in enumerate(groups):
         if progress: progress(i,len(groups))
-        trades=simulate_entries(frame,found,buffer=float(buffer),nearest=bool(nearest),rr=float(rr))
+        trades=cache.get(frame,found,buffer,nearest,rr) if cache is not None else simulate_entries(frame,found,buffer=float(buffer),nearest=bool(nearest),rr=float(rr))
         trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
         trades=trades.assign(**{col:trades.signal_at.map(features[col]) for col in features})
         grouped=trades.groupby(keys)

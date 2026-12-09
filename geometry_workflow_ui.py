@@ -309,6 +309,10 @@ def research_page():
     with st.expander("Final strategy selection",expanded=False):
         if st.checkbox("Load timeframe candidates",key="load_final_selection"):
             render_final_selection()
+    from liquidity_pool_comparison import render_pool_comparison
+    with st.expander("Liquidity pool V1 comparison",expanded=False):
+        if st.checkbox("Load pool comparison",key="load_pool_comparison"):
+            render_pool_comparison()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

@@ -268,6 +268,37 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         learning["decision"]=np.where(learning.experiment=="control","CONTROL",np.where((learning.delta_net_r>0)&(learning.closed>=100),"HOLDOUT_CANDIDATE",np.where(learning.delta_net_r>0,"INSUFFICIENT_SAMPLE","RETAIN_CONTROL")))
     save("adaptive_v7_learning_comparison",learning)
 
+    # V8: compare each method-specific gate independently against the retained side baseline.
+    from adaptive_entry_v8 import adaptive_entries as entries_v8
+    v8_hash=hashlib.sha256((v6_hash+hashlib.sha256(Path(__file__).with_name("adaptive_entry_v8.py").read_bytes()).hexdigest()).encode()).hexdigest()
+    v8_rows=[]
+    for direction,mode,lookback,depth,age,bb,nearest,cap in ((1,"structure",30,.1,5,.25,False,float("inf")),(-1,"sweep",20,.05,5,0.,True,4.)):
+        for gate in ("control","early","breakout","retest","all"):
+            check_cancel()
+            tag=f"{direction}_{gate}"
+            ledger,audit=entries_v8(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate=gate)
+            save("adaptive_v8_"+tag+"_trades",ledger)
+            save("adaptive_v8_"+tag+"_decisions",audit)
+            scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            evidence,proposals=investigate(frame,scoped,audit,end) if not scoped.empty else (pd.DataFrame(),pd.DataFrame())
+            save("adaptive_v8_"+tag+"_learning_evidence",evidence)
+            save("adaptive_v8_"+tag+"_learning_proposals",proposals)
+            batch=[]
+            for name in found.pattern.unique():
+                group=scoped if scoped.empty else scoped[scoped.pattern==name]
+                stats=dict(closed=0,wins=0,losses=0,net_r=0.) if group.empty else metrics(group)
+                batch.append(dict(pattern=name,method="Adaptive V8",side=direction,experiment=gate,filter_mode=mode,lookback=lookback,sweep_depth=depth,sweep_age=age,breakout_buffer=bb,nearest=nearest,max_risk_atr=cap if np.isfinite(cap) else "unlimited",rr=2.,policy_hash=v8_hash,qualification="EXPERIMENTAL",**stats))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V8")
+            v8_rows.extend(batch)
+    v8=pd.DataFrame(v8_rows)
+    if not v8.empty:
+        controls=v8[v8.experiment=="control"][["pattern","side","net_r"]].rename(columns={"net_r":"control_net_r"})
+        v8=v8.merge(controls,on=["pattern","side"],how="left")
+        v8["delta_net_r"]=v8.net_r-v8.control_net_r
+        v8["decision"]=np.where(v8.experiment=="control","CONTROL",np.where((v8.delta_net_r>0)&(v8.closed>=100),"HOLDOUT_CANDIDATE",np.where(v8.delta_net_r>0,"INSUFFICIENT_SAMPLE","RETAIN_CONTROL")))
+    save("adaptive_v8_comparison",v8)
+
+
 
 
 

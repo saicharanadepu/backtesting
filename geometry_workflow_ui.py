@@ -286,17 +286,14 @@ def research_page():
     sections={
         "Overview":{"Saved executions":overview},
         "Fine-tuning":{"Liquidity pool comparison":render_pool_comparison},
-        "Performance":{"Timeframes":render_timeframe_performance,"BUY / SELL":render_direction_performance,"Leaderboard":render_leaderboard,"Version comparison":render_improvement,"Timeframe improvements":render_progress},
-        "Diagnostics":{"Failure analysis":render_failure_intelligence},
-        "History":{"Configuration library":render_configuration_history,"Import historical reports":render_migration},
-        "Final selection":{"Qualification":render_qualification,"Best by timeframe":render_final_selection},
-        "Downloads":{"Research exports":render_download_center},
-        "Original reports":{}
+        "Performance":{"Timeframes":render_timeframe_performance,"BUY / SELL":render_direction_performance,"Leaderboard":render_leaderboard,"Version comparison":render_improvement,"Timeframe improvements":render_progress,"Failure analysis":render_failure_intelligence},
+        "History":{"Configuration library":render_configuration_history,"Import historical reports":render_migration,"Research exports":render_download_center,"Original reports":None},
+        "Final selection":{"Qualification":render_qualification,"Best by timeframe":render_final_selection}
     }
     section=st.radio("Research workspace",list(sections),horizontal=True,key="rw_section")
-    if section!="Original reports":
-        pages=sections[section]
-        page=st.selectbox("View",list(pages),key="rw_view_"+section) if len(pages)>1 else next(iter(pages))
+    pages=sections[section]
+    page=st.selectbox("View",list(pages),key="rw_view_"+section) if len(pages)>1 else next(iter(pages))
+    if pages[page] is not None:
         pages[page]()
         return
     download_all_reports()

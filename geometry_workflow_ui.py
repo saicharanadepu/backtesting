@@ -285,6 +285,10 @@ def research_page():
     with st.expander("Failure intelligence",expanded=False):
         if st.checkbox("Load failure diagnostics",key="load_research_failure"):
             render_failure_intelligence()
+    from research_migration import render_migration
+    with st.expander("Historical report migration",expanded=False):
+        if st.checkbox("Load migration tools",key="load_research_migration"):
+            render_migration()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

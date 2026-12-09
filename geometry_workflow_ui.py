@@ -277,6 +277,10 @@ def research_page():
     with st.expander("Configuration leaderboard and heatmap",expanded=False):
         if st.checkbox("Load leaderboard",key="load_research_leaderboard"):
             render_leaderboard()
+    from research_improvement_ui import render_improvement
+    with st.expander("Performance improvement intelligence",expanded=False):
+        if st.checkbox("Load improvement comparison",key="load_research_improvement"):
+            render_improvement()
     download_all_reports()
     st.header("Strategy research")
     st.caption(st.session_state.get("geometry_run_label","Run Step 1 first"))

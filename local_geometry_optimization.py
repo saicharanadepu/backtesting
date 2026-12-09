@@ -31,7 +31,7 @@ class SimulationCache:
             self.bytes+=size
         return result
 
-def optimize(candles,formations,start,end,progress=None,cache=None):
+def optimize(candles,formations,start,end,progress=None,cache=None,checkpoint=None):
     # Restrict both inputs to training cutoff; preserve pre-period warmup.
     frame=candles[candles.timestamp<end].reset_index(drop=True)
     found=formations[(formations.detected_at>=start)&(formations.detected_at<end)]
@@ -47,6 +47,11 @@ def optimize(candles,formations,start,end,progress=None,cache=None):
     rows=[]
     for k,(experiment,buffer,nearest,rr) in enumerate(settings):
         if progress: progress(k,len(settings))
+        key=f"opt_{k}"
+        saved=checkpoint.load(key) if checkpoint else None
+        if saved is not None:
+            rows.extend(saved); continue
+        offset=len(rows)
         trades=cache.get(frame,found,buffer,nearest,rr) if cache is not None else simulate_entries(frame,found,buffer=buffer,nearest=nearest,rr=rr)
         trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
         trades["regime"]=trades.signal_at.map(regime)
@@ -58,6 +63,7 @@ def optimize(candles,formations,start,end,progress=None,cache=None):
                     m=metrics(g)
                     reason="INSUFFICIENT_TRADES" if m["closed"]<100 else "NONPOSITIVE_NET" if m["net_r"]<=0 else "LOW_PROFIT_FACTOR" if m["profit_factor"]<1.2 else "TRAINING_PASS"
                     rows.append(dict(pattern=pattern,method=method,side=side,market=market,experiment=experiment,buffer_atr=buffer,nearest=nearest,rr=rr,max_risk_atr=cap,**m,qualification=reason))
+        if checkpoint: checkpoint.save(key,rows[offset:])
     if progress: progress(len(settings),len(settings))
     return pd.DataFrame(rows)
 
@@ -96,6 +102,11 @@ def adaptive_candidates(candles,formations,report,start,end,progress=None,cache=
     filters=[(0,"OFF",0)]+[(v,"OFF",0) for v in (1,1.2,1.5,2,3)]+[(0,"RSI",0)]+[(0,"OFF",b) for b in (.25,.5,.75,1)]+[(1.5,"RSI",.5)]
     for i,((buffer,nearest,rr),configs) in enumerate(groups):
         if progress: progress(i,len(groups))
+        key=f"adaptive_{i}"
+        saved=checkpoint.load(key) if checkpoint else None
+        if saved is not None:
+            rows.extend(saved); continue
+        offset=len(rows)
         trades=cache.get(frame,found,buffer,nearest,rr) if cache is not None else simulate_entries(frame,found,buffer=float(buffer),nearest=bool(nearest),rr=float(rr))
         trades=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
         trades=trades.assign(**{col:trades.signal_at.map(features[col]) for col in features})
@@ -108,5 +119,29 @@ def adaptive_candidates(candles,formations,report,start,end,progress=None,cache=
                 stats=metrics(filter_confirmations(g,features,v,m,b))
                 status="TRAINING_PASS" if stats["closed"]>=100 and stats["net_r"]>0 and stats["profit_factor"]>=1.2 else "INSUFFICIENT_TRADES" if stats["closed"]<100 else "NONPOSITIVE_NET" if stats["net_r"]<=0 else "LOW_PROFIT_FACTOR"
                 rows.append(dict({k:cfg[k] for k in keys+["buffer_atr","nearest","rr","max_risk_atr"]},volume_threshold=v,momentum=m,body_atr=b,**stats,qualification=status))
+        if checkpoint: checkpoint.save(key,rows[offset:])
     if progress: progress(len(groups),max(1,len(groups)))
     return pd.DataFrame(rows)
+
+class ExperimentCheckpoint:
+    """Local trusted JSON checkpoints, scoped by caller to immutable run identity."""
+    def __init__(self,folder):
+        from pathlib import Path
+        self.folder=Path(folder)
+        self.folder.mkdir(parents=True,exist_ok=True)
+    def load(self,key):
+        import json
+        try:
+            value=json.loads((self.folder/(key+".json")).read_text(encoding="utf-8"))
+            return value if isinstance(value,list) else None
+        except (OSError,ValueError):
+            return None
+    def save(self,key,rows):
+        import json,uuid
+        path=self.folder/(key+".json")
+        temp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+        try:
+            temp.write_text(json.dumps(rows,default=lambda x:x.item()),encoding="utf-8")
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)

@@ -632,6 +632,17 @@ def main():
                     st.subheader("V9 structural risk comparison")
                     st.dataframe(risk_report,hide_index=True)
                     st.download_button("Export V9 risk comparison",risk_report.to_csv(index=False),"geometry_risk_comparison.csv","text/csv",key="risk_immediate")
+                    from local_geometry_entries import compare_volume
+                    with st.spinner("V10: comparing relative volume thresholds"):
+                        volume_report,volume_trades=compare_volume(frame,found)
+                    volume_report.to_csv(output/"geometry_volume_comparison.csv",index=False)
+                    volume_trades.to_csv(output/"geometry_volume_trades.csv",index=False)
+                    st.subheader("V10 volume comparison")
+                    st.caption("Threshold 0 = volume OFF on volume-eligible signals. Drawdown is event-study R, not portfolio drawdown.")
+                    st.dataframe(volume_report,hide_index=True)
+                    st.download_button("Export V10 volume comparison",volume_report.to_csv(index=False),"geometry_volume_comparison.csv","text/csv",key="volume_immediate")
+                    st.download_button("Export V10 individual trades",volume_trades.to_csv(index=False),"geometry_volume_trades.csv","text/csv",key="volume_trades_immediate")
+
 
 
 

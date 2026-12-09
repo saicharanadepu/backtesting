@@ -31,7 +31,7 @@ from smc_monitor import FRAMES
 
 DEFAULT_RESULTS = Path.home() / "CryptoBacktesting" / "btc_results.sqlite3"
 
-def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both", max_trades=250):
+def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=False, db=DEFAULT_RESULTS, progress=None, prepared_context=None, peer=None, signal_cache=None, timeframe='1M', confirmation_frames=(), scan_progress=None, cancel_event=None, direction="Both", max_trades=250, use_volume=True):
     """Run one base model, preserving state between nonoverlapping batches."""
     if (liquidity and variant is None) or variant not in (None,*VARIANTS) or (model not in MODELS and model not in PA_MODELS) or not isinstance(max_trades,int) or not 1<=max_trades<=10000 or not 1<=limit<=max_trades or start>=end:
         raise ValueError("Invalid batch settings")
@@ -69,6 +69,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
     if confirmation_frames and any(len(closed_context(context,start)[k])<20 for k in confirmation_frames):
         raise ValueError('Insufficient closed confirmation history')
     sid=strategy_id(model)+(":"+variant if variant else "")+(":LIQ" if liquidity else "")
+    if model in PA_MODELS: sid += ":VOL" if use_volume else ":NO_VOL"
     suffix="warm-v5:"+",".join(confirmation_frames) if confirmation_frames else "warm-v4"
     key=f"BTC:{timeframe}:{sid}:{start}:{end}:{suffix}:{direction}"+(f":target={max_trades}" if max_trades!=250 else "")
     with sqlite3.connect(db,timeout=30) as conn:
@@ -137,11 +138,11 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                 peer_closed=None if peer is None else peer.iloc[:peer.timestamp.searchsorted(t+step-step,side='right')].tail(500)
                 biases=None
                 for side in ((1,) if direction=="BUY" else (-1,) if direction=="SELL" else (1,-1)):
-                    cache_key=(timeframe,model,t,side)
+                    cache_key=(timeframe,model,t,side,use_volume)
                     if signal_cache is not None and cache_key in signal_cache:
                         out=signal_cache[cache_key]
                     else:
-                        out=detect_price_action(window,side,model) if model in PA_MODELS else compatible_detect(window,side,model,htf,peer_closed)
+                        out=detect_price_action(window,side,model,use_volume=use_volume) if model in PA_MODELS else compatible_detect(window,side,model,htf,peer_closed)
                         if signal_cache is not None:
                             signal_cache[cache_key]=out
                     if "Reference entry" not in out: continue
@@ -178,6 +179,7 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         candidate["setup_id"]=setup_id
                         candidate["entry_method"]=out.get("Entry method")
                         candidate["rvol"]=out.get("RVOL")
+                        candidate["volume_filter"]=use_volume
                         state.setdefault("seen_setups",[]).append(setup_id)
                     state["active"]=candidate
                     break

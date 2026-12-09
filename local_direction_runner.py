@@ -180,6 +180,11 @@ def run_batch(data, model, *, start, end, limit=50, variant=None, liquidity=Fals
                         candidate["entry_method"]=out.get("Entry method")
                         candidate["rvol"]=out.get("RVOL")
                         candidate["volume_filter"]=use_volume
+                        closes=window.close
+                        change=float(closes.iloc[-1]-closes.iloc[-21])
+                        noise=float(closes.diff().abs().iloc[-20:].sum())
+                        efficiency=change/noise if noise>0 else 0.0
+                        candidate["market_regime"]="UP" if efficiency>=.25 else "DOWN" if efficiency<=-.25 else "SIDEWAYS"
                         state.setdefault("seen_setups",[]).append(setup_id)
                     state["active"]=candidate
                     break

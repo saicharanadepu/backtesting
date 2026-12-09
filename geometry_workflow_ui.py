@@ -234,6 +234,37 @@ def render_research_dashboard():
             st.dataframe(display.groupby("Direction").agg(configurations=("net_r","size"),median_net_r=("net_r","median")),hide_index=False)
             st.dataframe(display.sort_values("net_r",ascending=False),hide_index=True)
         st.download_button("Export "+label,data.to_csv(index=False),label.replace(" ","_")+".csv",key="saved_"+column+label)
+    if not training.empty and {"pattern","method","side","qualification","net_r"}.issubset(training.columns):
+        st.subheader("Pattern qualification")
+        pattern_counts=training.groupby(["pattern","qualification"]).size().unstack(fill_value=0)
+        st.bar_chart(pattern_counts)
+        st.dataframe(pattern_counts)
+        baseline=load("geometry_training_optimization")
+        keys=["pattern","method","side"]
+        if not baseline.empty and {"experiment","market","net_r","closed","profit_factor",*keys}.issubset(baseline.columns):
+            base=baseline[(baseline.experiment=="baseline")&(baseline.market=="ALL")]
+            best=training[training.qualification=="TRAINING_PASS"].sort_values("net_r",ascending=False).drop_duplicates(keys)
+            columns=keys+["net_r","closed","profit_factor"]
+            comparison=base[columns].merge(best[columns],on=keys,suffixes=("_baseline","_optimized"))
+            comparison["training_delta_r"]=comparison.net_r_optimized-comparison.net_r_baseline
+            st.subheader("Baseline versus optimized — training only")
+            st.caption("Best training candidate per pattern, entry method and direction. Selection bias applies; not evidence of future improvement.")
+            st.dataframe(comparison.sort_values("training_delta_r",ascending=False),hide_index=True)
+            st.download_button("Export baseline comparison",comparison.to_csv(index=False),"baseline_comparison.csv",key="saved_baseline_comparison")
+    st.subheader("Timeframe comparison — selected run")
+    tf_rows=[]
+    for directory in folders:
+        path=directory/("geometry_adaptive_"+directory.name+".csv")
+        try:
+            data=pd.read_csv(path)
+        except (OSError,pd.errors.EmptyDataError,pd.errors.ParserError):
+            continue
+        if "qualification" in data:
+            tf_rows.append(dict(timeframe=directory.name,tested=len(data),training_pass=int((data.qualification=="TRAINING_PASS").sum())))
+    if tf_rows:
+        tf_table=pd.DataFrame(tf_rows).set_index("timeframe")
+        st.bar_chart(tf_table)
+        st.dataframe(tf_table)
     if not capital.empty and "balance" in capital:
         st.subheader("Capital simulation")
         balance=capital.balance.astype(float)

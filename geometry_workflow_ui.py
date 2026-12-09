@@ -55,7 +55,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         baseline_rows.append(dict(pattern=name,method=method,side=int(side),buffer_atr=.25,nearest=False,rr=2.,fee=.001,slippage=.0005,horizon=80,qualification="BASELINE",**metrics(g)))
     capture_training(pd.DataFrame(baseline_rows),tf,baseline_scope,"V8-BASELINE")
     from adaptive_entry_selection import adaptive_entries
-    adaptive_ledger,entry_decisions=adaptive_entries(frame,found)
+    adaptive_cache={}
+    adaptive_ledger,entry_decisions=adaptive_entries(frame,found,simulation_cache=adaptive_cache)
     save("adaptive_entry_decisions",entry_decisions)
     save("adaptive_entry_trades",adaptive_ledger)
     adaptive_rows=[]
@@ -67,7 +68,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     from hashlib import sha256
     from pathlib import Path as AdaptivePath
     adaptive_hash=sha256((AdaptivePath(__file__).with_name("adaptive_entry_selection.py").read_bytes())).hexdigest()
-    v2_ledger,v2_decisions=adaptive_entries(frame,found,regime_policy=True)
+    v2_ledger,v2_decisions=adaptive_entries(frame,found,regime_policy=True,simulation_cache=adaptive_cache)
     save("adaptive_v2_decisions",v2_decisions)
     save("adaptive_v2_trades",v2_ledger)
     v2_rows=[]
@@ -96,7 +97,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     tuning_settings=list(product((1.0,1.2,1.5),(.4,.6),(.25,.5)))
     for rv,body,mom in tuning_settings:
         check_cancel()
-        tuned,_=adaptive_entries(frame,found,rvol_min=rv,body_min=body,momentum_min=mom,regime_policy=True)
+        tuned,_=adaptive_entries(frame,found,rvol_min=rv,body_min=body,momentum_min=mom,regime_policy=True,simulation_cache=adaptive_cache)
         if tuned.empty: continue
         scoped=tuned[(tuned.signal_at>=start)&(tuned.exit_at<end)]
         batch=[]
@@ -108,7 +109,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     stop_rows=[]
     for buffer,cap,nearest in product((.1,.25,.5),(2.,4.),(False,True)):
         check_cancel()
-        ledger,_=adaptive_entries(frame,found,regime_policy=True,buffer=buffer,max_risk=cap,nearest=nearest)
+        ledger,_=adaptive_entries(frame,found,regime_policy=True,buffer=buffer,max_risk=cap,nearest=nearest,simulation_cache=adaptive_cache)
         if ledger.empty: continue
         scoped=ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
         batch=[]
@@ -117,6 +118,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V2-STOP")
         stop_rows.extend(batch)
     save("adaptive_v2_stop_training",pd.DataFrame(stop_rows))
+    adaptive_cache.clear()
 
 
 

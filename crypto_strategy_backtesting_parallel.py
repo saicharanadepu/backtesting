@@ -214,13 +214,19 @@ def main():
     st.markdown("""<style>
     .block-container {max-width: 1120px; padding: 2rem 2rem 2rem;}
     [data-testid="stVerticalBlock"] {gap: .65rem;}
-    [data-testid="stMetric"] {border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 18px;}
+    [data-testid="stMetric"] {background: #EDF1F5; border: 1px solid #8493A5; border-radius: 12px; padding: 14px 18px;}
     [data-testid="stMetricValue"] {font-size: 1.45rem;}
     [data-testid="stRadio"] [role="radiogroup"] {gap: .75rem; flex-wrap: wrap;}
-    [data-testid="stRadio"] [role="radiogroup"] label {padding: 7px 14px; border: 1px solid #cbd5e1; border-radius: 8px;}
+    [data-testid="stRadio"] [role="radiogroup"] label {padding: 7px 14px; border: 1px solid #8493A5; border-radius: 8px;}
     h1 {font-size: 1.9rem !important; padding-bottom: .2rem !important;}
     h3 {font-size: 1.15rem !important; padding: .35rem 0 !important;}
-    hr {margin: .5rem 0 !important;}
+    hr {margin: .5rem 0 !important; border-color: #8493A5 !important;}
+    [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {color: #334155 !important; font-weight: 500;}
+    [data-testid="stWidgetLabel"] p {font-weight: 600; color: #172334;}
+    [data-testid="stMetricLabel"] p {font-weight: 600;}
+    [data-testid="stExpander"] details {border-color: #8493A5;}
+    [data-baseweb="input"], [data-baseweb="select"] > div {border-color: #8493A5 !important;}
+    [data-testid="stMetricValue"] {font-weight: 600;}
     </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")

@@ -18,7 +18,7 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
         if new_h: highs.append(j)
         if new_l: lows.append(j)
         if progress and (i%1000==0 or i==len(d)-1): progress(i+1,len(d))
-        if not (new_h or new_l) or not np.isfinite(atr[i]) or atr[i]<=0: continue
+        if not np.isfinite(atr[i]) or atr[i]<=0: continue
         a=atr[i]
         def emit(name,side,points,window):
             key=(name,side,tuple(points))
@@ -27,7 +27,73 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
             results.append(dict(pattern=name,side=side,detected_at=int(t[i]),window=window,
                 start=int(t[min(points)]),end=int(t[max(points)]),duration_bars=max(points)-min(points)+1,
                 swing_indices=list(points),swing_timestamps=[int(t[x]) for x in points]))
+        # Candle-event scenarios use only prior completed boundaries.
+        if i>=30:
+            for side in (1,-1):
+                H,L,C=(h,l,c) if side==1 else (-l,-h,-c)
+                floor=min(L[i-20:i]); ceiling=max(H[i-20:i])
+                sweep=L[i]<floor<C[i]
+                narrow=ceiling-floor<5*a
+                br=C[i]>ceiling
+                rejection=floor<=L[i]<=floor+.3*a and C[i]>L[i]+.7*a
+                if sweep: emit("Liquidity Sweep Reversal",side,[i-20+int(np.argmin(L[i-20:i])),i],24)
+                if rejection: emit("Rejection Without Sweep",side,[i-20+int(np.argmin(L[i-20:i])),i],24)
+                if narrow and sweep: emit("Consolidation Fakeout",side,[i-20,i],24)
+                if sweep and C[i-1]<min(L[i-21:i-1]): emit("Bear Trap" if side==1 else "Bull Trap",side,[i-20,i-1,i],24)
+                if br and C[i-20]<C[i-30]: emit("Resistance to Support Flip" if side==1 else "Support to Resistance Flip",side,[i-30,i-20,i],50)
+                if C[i-6]-C[i-25]>2*a and max(H[i-5:i])-min(L[i-5:i])<3*a and C[i]>max(H[i-5:i]): emit("Bull Flag Continuation" if side==1 else "Bear Flag Continuation",side,[i-25,i-6,i],50)
+                if narrow and br: emit("Accumulation Breakout" if side==1 else "Distribution Breakdown",side,[i-20,i],24)
+                if br and atr[i-1]<.75*np.nanmedian(atr[i-25:i-1]): emit("Volatility Compression and Expansion",side,[i-25,i],50)
+        if not (new_h or new_l): continue
         for w in windows:
+            # Sample confirmed pivots across the window, not just the latest three.
+            hp=[x for x in highs[-500:] if x>=i-w]
+            lp=[x for x in lows[-500:] if x>=i-w]
+            if len(hp)>=3 and len(lp)>=3:
+                u=[hp[0],hp[len(hp)//2],hp[-1]]
+                v=[lp[0],lp[len(lp)//2],lp[-1]]
+                if max(u[-1],v[-1])==j:
+                    U=h[u]; V=l[v]; pts=sorted(set(u+v))
+                    dh=U[-1]-U[0]; dl=V[-1]-V[0]
+                    flatH=np.ptp(U)<=.8*a; flatL=np.ptp(V)<=.8*a
+                    riseH=np.all(np.diff(U)>.15*a); fallH=np.all(np.diff(U)<-.15*a)
+                    riseL=np.all(np.diff(V)>.15*a); fallL=np.all(np.diff(V)<-.15*a)
+                    widths=U-V
+                    if min(widths)>0:
+                        shrink=widths[-1]<.8*widths[0]
+                        expand=widths[-1]>1.2*widths[0]
+                        def both(name):
+                            for side in (1,-1): emit(name,side,pts,w)
+                        if flatH and riseL: emit("Ascending Triangle",1,pts,w)
+                        if flatL and fallH: emit("Descending Triangle",-1,pts,w)
+                        if fallH and riseL and shrink:
+                            both("Symmetrical Triangle")
+                            origin=min(pts); earlier=max(0,origin-w//2)
+                            if c[origin]-c[earlier]>2*a: emit("Bullish Pennant",1,pts,w)
+                            if c[origin]-c[earlier]<-2*a: emit("Bearish Pennant",-1,pts,w)
+                        if flatH and flatL:
+                            emit("Bullish Rectangle",1,pts,w); emit("Bearish Rectangle",-1,pts,w); both("Horizontal Channel")
+                        if riseH and riseL:
+                            if shrink: emit("Rising Wedge",-1,pts,w)
+                            if abs(dh-dl)<a: both("Ascending Channel")
+                        if fallH and fallL:
+                            if shrink: emit("Falling Wedge",1,pts,w)
+                            if abs(dh-dl)<a: both("Descending Channel")
+                        if riseH and fallL and expand: both("Broadening Formation")
+                        if widths[1]>1.3*max(widths[0],widths[2]):
+                            emit("Diamond Bottom",1,pts,w); emit("Diamond Top",-1,pts,w)
+                    if flatH: emit("Equal Highs",-1,u,w)
+                    if flatL: emit("Equal Lows",1,v,w)
+            if i>=w:
+                segments=np.array_split(c[i-w+1:i+1],5)
+                means=np.array([x.mean() for x in segments])
+                for side in (1,-1):
+                    m=side*means
+                    if m[0]>m[1]>m[2]<m[3]<m[4] and min(m[0],m[4])-m[2]>2*a and abs(m[0]-m[4])<a:
+                        pts=[i-w+1+int(k*(w-1)/4) for k in range(5)]
+                        emit("Rounded Bottom" if side==1 else "Rounded Top",side,pts,w)
+                        if side*(c[i]-c[i-3])<0 and side*c[i]>m[2]+a:
+                            emit("Cup and Handle" if side==1 else "Inverse Cup and Handle",side,pts,w)
             for side,peaks,troughs,price,opposite in ((1,lows,highs,-l,h),(-1,highs,lows,h,-l)):
                 p=[x for x in peaks[-100:] if x>=i-w]
                 q=[x for x in troughs[-100:] if x>=i-w]

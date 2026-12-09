@@ -138,7 +138,38 @@ def scan_geometry(data, windows=(24,50,100,200,500), pivot=3, progress=None):
             if old["side"]!=row["side"]: old["side"]=0
         else:
             unique[key]=row
-    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps"])
+    # Diagnostic overlap clusters; retain all distinct anchors for review.
+    groups={}
+    for row in sorted(unique.values(),key=lambda x:(x["detected_at"],x["start"])):
+        p=row["swing_indices"]; first=min(p); last=max(p)
+        key=(row["pattern"],row["side"])
+        active=groups.setdefault(key,[])
+        active[:]=[q for q in active if q[1]>=first]
+        matches=[q for q in active if (min(last,q[1])-max(first,q[0])+1)/max(1,max(last,q[1])-min(first,q[0])+1)>=.8]
+        cluster=matches[0][2] if matches else f'{row["pattern"]}:{row["side"]}:{row["start"]}:{row["detected_at"]}'
+        row["overlap_group"]=cluster
+        row["overlap_candidate"]=bool(matches)
+        active.append((first,last,cluster))
+        # Descriptive evidence, not calibrated probability or trade confidence.
+        scale=atr[np.searchsorted(t,row["detected_at"])]
+        row["formation_range_atr"]=float((max(h[first:last+1])-min(l[first:last+1]))/scale)
+        row["anchor_count"]=len(set(p))
+        row["anchor_spacing_min"]=min(np.diff(sorted(set(p)))) if len(set(p))>1 else 0
+        name=row["pattern"]
+        score=None
+        if name in ("Double Top","Double Bottom","Triple Top","Triple Bottom"):
+            peaks=(h if "Top" in name else l)[p[::2]]
+            score=100*max(0,1-np.ptp(peaks)/max(scale,1e-12))
+        elif name in ("Equal Highs","Equal Lows"):
+            peaks=(h if name=="Equal Highs" else l)[p]
+            score=100*max(0,1-np.ptp(peaks)/max(scale,1e-12))
+        elif name in ("Head and Shoulders","Inverse Head and Shoulders"):
+            peaks=(h if name=="Head and Shoulders" else -l)[p[::2]]
+            symmetry=max(0,1-abs(peaks[0]-peaks[-1])/scale)
+            prominence=min(1,max(0,(peaks[1]-max(peaks[0],peaks[-1]))/(2*scale)))
+            score=100*(.6*symmetry+.4*prominence)
+        row["geometry_score"]=None if score is None else round(float(score),2)
+    return pd.DataFrame(unique.values(),columns=["pattern","side","detected_at","window","start","end","duration_bars","swing_indices","swing_timestamps","overlap_group","overlap_candidate","formation_range_atr","anchor_count","anchor_spacing_min","geometry_score"])
 
 if __name__=="__main__":
     import argparse

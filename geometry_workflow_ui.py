@@ -42,6 +42,19 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     trades=simulate_entries(frame,found); summary=summarize_entries(trades)
     st.session_state["geometry_trade_review"]=(trades,summary)
     save("geometry_entry_trades",trades); save("geometry_entry_summary",summary)
+    # Register baseline immediately, even if later optimization is interrupted.
+    from research_capture import capture_training,frame_digest
+    from local_geometry_validation import metrics
+    import hashlib
+    engine_files=("local_geometry_optimization.py","local_geometry_entries.py","local_geometry_validation.py","local_pattern_geometry.py")
+    engine_version=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in engine_files)).hexdigest()
+    baseline_scope=dict(dataset_hash=frame_digest(frame,found),start=start,end=end,engine_version=engine_version,stage="training",asset="BTC")
+    baseline_rows=[]
+    eligible=trades[(trades.signal_at>=start)&(trades.exit_at<end)]
+    for (name,method,side),g in eligible.groupby(["pattern","method","side"]):
+        baseline_rows.append(dict(pattern=name,method=method,side=int(side),buffer_atr=.25,nearest=False,rr=2.,fee=.001,slippage=.0005,horizon=80,qualification="BASELINE",**metrics(g)))
+    capture_training(pd.DataFrame(baseline_rows),tf,baseline_scope,"V8-BASELINE")
+
     stage(1,"V9 · Risk comparison")
     risk=compare_risk(frame,found); st.session_state["geometry_risk_report"]=risk
     save("geometry_risk_comparison",risk)

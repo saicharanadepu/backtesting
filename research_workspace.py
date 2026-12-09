@@ -17,12 +17,14 @@ def overview():
     a.metric("Saved configurations",sum(r["strategy"]==strategy for r in configs))
     b.metric("Completed executions",len(completed))
     c.metric("Failed / stopped executions",sum(r["status"] in ("failed","stopped") for r in selected))
-    if completed:
-        latest=max(completed,key=lambda r:r.get("finished_at") or r["created_at"])
+    meaningful=[r for r in completed if (json.loads(r["metrics"] or "{}").get("wins") or 0)+(json.loads(r["metrics"] or "{}").get("losses") or 0)>0]
+    st.caption(f"{len(meaningful):,} configurations with resolved outcomes · {len(completed)-len(meaningful):,} without nonzero outcomes")
+    if meaningful:
+        latest=max(meaningful,key=lambda r:r.get("finished_at") or r["created_at"])
         st.subheader("Latest completed execution")
         st.caption(f'{latest["timeframe"]} · {latest["side"]} · {latest["version"]}')
         current=json.loads(latest["metrics"] or "{}")
-        peers=[r for r in completed if r["id"]!=latest["id"] and r["timeframe"]==latest["timeframe"] and r["side"]==latest["side"] and json.loads(r["scope"])==json.loads(latest["scope"]) and r["config_id"]!=latest["config_id"] and (r.get("finished_at") or r["created_at"])<(latest.get("finished_at") or latest["created_at"])]
+        peers=[r for r in meaningful if r["id"]!=latest["id"] and r["timeframe"]==latest["timeframe"] and r["side"]==latest["side"] and json.loads(r["scope"])==json.loads(latest["scope"]) and r["config_id"]!=latest["config_id"] and (r.get("finished_at") or r["created_at"])<(latest.get("finished_at") or latest["created_at"])]
         peers.sort(key=lambda r:r.get("finished_at") or r["created_at"],reverse=True)
         previous=None
         if peers:
@@ -50,13 +52,17 @@ def overview():
     if not rows:
         st.info("No completed executions for this strategy."); return
     d=pd.DataFrame(rows)
+    show_empty=st.checkbox("Include configurations without resolved outcomes",value=False,key="rw_show_empty")
+    if not show_empty: d=d[(d.wins.fillna(0)+d.losses.fillna(0))>0]
+    if d.empty:
+        st.info("No configurations with resolved outcomes in this selection."); return
     a,b,c=st.columns(3)
     tf=a.selectbox("Timeframe",["All"]+sorted(d.timeframe.unique()),key="rw_tf")
     side=b.selectbox("Direction",["All"]+sorted(d.direction.unique()),key="rw_side")
     stage=c.selectbox("Stage",["All"]+sorted(d.stage.dropna().unique()),key="rw_stage")
     for k,v in (("timeframe",tf),("direction",side),("stage",stage)):
         if v!="All": d=d[d[k]==v]
-    st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]],hide_index=True)
+    st.dataframe(d[["timeframe","direction","version","win_pct","loss_pct","closed","net_r","profit_factor"]].round(2),hide_index=True)
     if d.empty: return
     lookup={r["id"]:r for r in completed}
     chosen=st.selectbox("Inspect saved execution",d.execution.tolist(),format_func=lambda k: f'{lookup[k]["timeframe"]} | {lookup[k]["side"]} | {lookup[k]["version"]} | {k[:8]}',key="rw_execution")

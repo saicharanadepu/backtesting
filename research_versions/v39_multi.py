@@ -66,7 +66,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         originals[b]=simulate_entries(frame,indexed,buffer=b).merge(features,on='signal_at',how='left',validate='many_to_one')
     if step<=14400 and 14400%step==0:
         ctx=context(frame,step,14400)
-        ctx['mixed']=ctx.structure.eq('MIXED') if 'structure' in ctx else False
+        ctx['mixed']=ctx.swing_structure.eq('MIXED') & ~ctx.recent_event.astype(str).str.contains('CHOCH',case=False,na=False)
         for b in originals:
             q=originals[b].assign(known_at=lambda x:x.signal_at+step).sort_values('known_at')
             originals[b]=pd.merge_asof(q,ctx[['available','mixed']].sort_values('available'),left_on='known_at',right_on='available',direction='backward',tolerance=14399)

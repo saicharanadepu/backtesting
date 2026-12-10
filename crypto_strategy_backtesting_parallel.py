@@ -230,7 +230,7 @@ def main():
     [data-testid="stDataFrame"] {border: 1px solid #8493A5; border-radius: 8px; overflow: hidden;}
     </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
-    st.caption("Application build V6.7.1 · Targeted Win Rate Research")
+    st.caption("Application build V7.0 · Trade Intelligence")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
     if st.session_state.pop("open_latest_results",False):
@@ -561,7 +561,7 @@ def main():
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V6.7.1'])
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7.0'])
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''

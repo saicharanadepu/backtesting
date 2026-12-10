@@ -230,7 +230,7 @@ def main():
     [data-testid="stDataFrame"] {border: 1px solid #8493A5; border-radius: 8px; overflow: hidden;}
     </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
-    st.caption("Application build V6.6.3 · Research engine V6.6")
+    st.caption("Application build V6.7 · Win Rate Research")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
     if st.session_state.pop("open_latest_results",False):
@@ -561,7 +561,7 @@ def main():
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V6.6'])
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V6.7'])
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''
@@ -812,6 +812,9 @@ def main():
                     del frame,found
                     gc.collect()
                     overall.progress((idx+1)/len(geometry_frames))
+                if "V6.7" in research_versions:
+                    from research_versions.v67_multi import leaderboard as winrate_leaderboard
+                    winrate_leaderboard(run_root)
                 if "V6.6" in research_versions:
                     from research_versions.v66_multi import leaderboard as retained_leaderboard
                     retained_leaderboard(run_root)

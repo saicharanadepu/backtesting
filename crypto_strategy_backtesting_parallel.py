@@ -230,6 +230,7 @@ def main():
     [data-testid="stDataFrame"] {border: 1px solid #8493A5; border-radius: 8px; overflow: hidden;}
     </style>""",unsafe_allow_html=True)
     st.title("BTC Research Studio")
+    st.caption("Application build V6.6.3 · Research engine V6.6")
     st.caption("Local historical research · Confirmed candles · BUY + SELL")
 
     if st.session_state.pop("open_latest_results",False):
@@ -466,7 +467,7 @@ def main():
         frame_seconds={"1M":60,"5M":300,"15M":900,"30M":1800,"1H":3600,"4H":14400,"1D":86400}
         a,b,c=st.columns(3)
         a.metric("Asset","BTCUSDT")
-        b.metric("Research scope","1 pattern")
+        scope_metric=b.empty()
         c.metric("Direction","BUY + SELL")
     else:
         c = st.columns(3)[2]
@@ -583,13 +584,15 @@ def main():
             st.caption('Pattern scope: '+candidate_group+' only. Individual and combined replay.')
         else:
             selected_pattern=st.selectbox("Pattern to research",["All Patterns"]+pattern_names,format_func=lambda p:p if p=="All Patterns" else f"{pattern_names.index(p)+1:02d} / {len(pattern_names)} · {p}",key="selected_research_pattern")
+        scope_metric.metric("Research scope",f"{len(pattern_names) if selected_pattern=='All Patterns' else 1} patterns" if not candidate_only else "Candidate group")
+        st.caption(f"{len(geometry_frames)} selected timeframes · {2*len(geometry_frames)*(len(pattern_names) if selected_pattern=='All Patterns' else 1)} planned pattern-direction groups" if not candidate_only else f"{len(geometry_frames)} selected timeframes")
         legacy_pipeline=False if candidate_only else st.checkbox('Also run original full optimization pipeline',value=False)
         if not research_versions and not legacy_pipeline:
             st.warning('Select at least one research version or original pipeline.')
             return
     else:
         geometry_frames=[entry_tf]
-    geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
+    geometry_resume=st.checkbox("Resume: skip completed timeframes",value=True) if geometry_only else False
     if geometry_only:
         def request_geometry_stop():
             active=st.session_state.get("geometry_stop_path")

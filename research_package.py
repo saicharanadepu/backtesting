@@ -37,6 +37,7 @@ def build_package(registry, root=None):
 
 def render_package(registry):
     st.subheader("Share research for deep analysis")
+    render_light_packages()
     st.caption("All saved strategies, timeframes, trade reports, diagnostics and configuration history. Stop execution before exporting. Large archives may use substantial memory.")
     # Lazy generation on click is supported by newer Streamlit versions.
     import inspect
@@ -48,3 +49,53 @@ def render_package(registry):
             st.session_state["complete_research_zip_data"]=build_package(registry)
         if "complete_research_zip_data" in st.session_state:
             st.download_button("Download Complete Research Package",st.session_state["complete_research_zip_data"],"complete_research_package.zip","application/zip",key="complete_research_zip")
+
+
+def build_light_package(root=None, summary_only=False):
+    root=Path(root or Path.home()/".btc_backtesting")/"geometry_reports"
+    scopes=sorted(root.rglob("research_scope.json"),key=lambda p:p.stat().st_mtime,reverse=True)
+    if not scopes:
+        raise ValueError("No saved research run found.")
+    scope=scopes[0]
+    base=scope.parent
+    buffer=io.BytesIO()
+    manifest={"scope":str(base.name),"summary_only":summary_only,"omitted":[],"files":[]}
+    budget=4_000_000 if not summary_only else 350_000
+    with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+        z.write(scope,"research_scope.json")
+        files=[]
+        for p in base.rglob("*.csv"):
+            if p.is_symlink() or not p.resolve().is_relative_to(base.resolve()): continue
+            n=p.name.lower()
+            summary=any(k in n for k in ("comparison","summary","learning_results","regime_year","outcome_features","learning_proposals"))
+            detail=any(k in n for k in ("failure_evidence","learning_evidence","adaptive_missed_","combined_")) and "decisions" not in n and "overlap" not in n
+            if summary or (detail and not summary_only):
+                files.append((0 if summary else 1,p))
+        for priority,p in sorted(files,key=lambda x:(x[0],-x[1].stat().st_mtime)):
+            name=p.relative_to(base).as_posix()
+            if p.stat().st_size>20_000_000:
+                manifest["omitted"].append({"file":name,"reason":"oversize; available locally"})
+                continue
+            data=p.read_bytes()
+            import zlib
+            if buffer.tell()+len(zlib.compress(data,9))+len(name)+200>budget:
+                manifest["omitted"].append({"file":name,"reason":"size budget"})
+                continue
+            z.writestr(name,data)
+            manifest["files"].append({"file":name,"bytes":len(data)})
+        z.writestr("manifest.json",json.dumps(manifest,indent=2))
+    return buffer.getvalue()
+
+def render_light_packages():
+    st.caption("Share only the latest saved research run. Full backup remains available below.")
+    for label,summary,name in (("AI Optimization Report",False,"ai_optimization_report.zip"),("Performance Summary",True,"performance_summary.zip")):
+        key="light_"+str(summary)
+        if st.button("Prepare "+label,key=key):
+            try:
+                st.session_state[key+"_data"]=build_light_package(summary_only=summary)
+            except (OSError,ValueError) as exc:
+                st.error(str(exc))
+        if key+"_data" in st.session_state:
+            data=st.session_state[key+"_data"]
+            st.download_button("Download "+label,data,name,"application/zip",key=key+"_download")
+            st.caption(f"{len(data)/1024:.0f} KB · manifest lists omitted files")

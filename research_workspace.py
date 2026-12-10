@@ -46,6 +46,24 @@ def overview():
                 combined.append(frame)
         except (OSError,ValueError,KeyError,pd.errors.EmptyDataError):
             continue
+    st.subheader("Combined BUY + SELL — previous best versus current")
+    history=[]
+    for p in root.rglob("adaptive_combined_best_history_comparison*.csv"):
+        try:
+            h=pd.read_csv(p)
+            h=h[h.pattern==strategy].copy()
+            if not h.empty:
+                h["report"]=str(p.relative_to(root))
+                history.append(h)
+        except (OSError,ValueError,KeyError):
+            continue
+    if history:
+        h=pd.concat(history,ignore_index=True)
+        st.dataframe(h.drop(columns=["current_configuration","previous_configuration"],errors="ignore"),hide_index=True,use_container_width=True)
+        st.caption("Exact-scope training comparisons only; first results have no prior benchmark.")
+    else:
+        st.info("Run research to populate combined history.")
+
     st.subheader("Combined BUY + SELL — one active position")
     if combined:
         table=pd.concat(combined,ignore_index=True)

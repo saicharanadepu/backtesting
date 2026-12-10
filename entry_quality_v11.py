@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-FEATURES=("sweep_depth_atr","reclaim_atr","sweep_age","acceleration_atr","stop_atr","liquidity_room_r")
+FEATURES=("sweep_depth_atr","reclaim_atr","sweep_age","acceleration_atr","stop_atr","liquidity_room_r","reversal_body_atr","directional_close","momentum_3_atr")
 
 def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
     d=dict.fromkeys(FEATURES,np.nan)
@@ -16,6 +16,11 @@ def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
             if k==i and i>=4:
                 d["acceleration_atr"]=side*((c[i]-c[i-1])-(c[i-1]-c[i-4])/3)/atr[i]
             break
+    if i>=3 and np.isfinite(atr[i]) and atr[i]>0:
+        d["reversal_body_atr"]=side*(c[i]-c[i-1])/atr[i]
+        span=h[i]-l[i]
+        if span>0: d["directional_close"]=(c[i]-l[i])/span if side==1 else (h[i]-c[i])/span
+        d["momentum_3_atr"]=side*(c[i]-c[i-3])/atr[i]
     if ledger is not None and not ledger.empty:
         row=ledger.iloc[0]
         risk=side*(row.entry-row.sl)
@@ -28,6 +33,9 @@ def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
 
 def quality_pass(d,rule):
     if rule=="none": return True
+    if rule=="strong_close": return d["directional_close"]>=.75
+    if rule=="impulse": return d["reversal_body_atr"]>=.5
+    if rule=="momentum3": return d["momentum_3_atr"]>=.5
     if rule=="reclaim": return d["sweep_depth_atr"]>=.1 and d["reclaim_atr"]>=.1
     if rule=="acceleration": return d["acceleration_atr"]>0
     if rule=="risk": return 0<d["stop_atr"]<=4
@@ -42,7 +50,7 @@ def outcome_features(trades):
     rows=[]
     for keys,g in x.groupby(["pattern","side","selected_method","outcome"]):
         for f in FEATURES:
-            v=g[f].dropna()
+            v=g[f].dropna() if f in g else pd.Series(dtype=float)
             rows.append(dict(zip(("pattern","side","method","outcome"),keys),feature=f,count=len(v),median=v.median(),mean=v.mean()))
     return pd.DataFrame(rows)
 

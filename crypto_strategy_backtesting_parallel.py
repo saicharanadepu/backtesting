@@ -562,9 +562,9 @@ def main():
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
         research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7 Lab'] if 'V7 Lab' in VERSIONS else [])
-        lab_stage=6
+        lab_stage=16
         if 'V7 Lab' in research_versions:
-            st.caption('Automatic pipeline: all six stages run sequentially for each selected timeframe.')
+            st.caption('Automatic pipeline: all 16 research stages run sequentially for each selected timeframe.')
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''
@@ -747,7 +747,7 @@ def main():
                         raise ValueError("Previous run folder name or date range does not match.")
                     previous=run_root.parent/name
                     old_scope=json.loads((previous/"research_scope.json").read_text(encoding="utf-8"))
-                    expected={"pattern":selected_pattern,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date),"lab_stage":6}
+                    expected={"pattern":selected_pattern,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date)}
                     if any(old_scope.get(k)!=v for k,v in expected.items()):
                         raise ValueError("Previous research scope differs; recovery blocked.")
                     if old_scope.get("data_identity") and old_scope["data_identity"]!=data_identity:
@@ -786,7 +786,7 @@ def main():
                         except (OSError,ValueError):
                             saved={}
                     manifest=saved.get("reports",{})
-                    if saved and manifest and all((report_dir/name).is_file() and report_hash(report_dir/name)==sha for name,sha in manifest.items()):
+                    if saved and manifest and ("V7 Lab" not in research_versions or (report_dir/"v7lab"/"stage_16_complete.json").exists()) and all((report_dir/name).is_file() and report_hash(report_dir/name)==sha for name,sha in manifest.items()):
                         outcomes.append({k:v for k,v in saved.items() if k!="reports"})
                         st.info("Previously completed timeframe; reports remain on disk.")
                         context.pop(tf,None)

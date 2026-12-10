@@ -2,14 +2,16 @@
 import numpy as np
 import pandas as pd
 
-def prepare(frame,found,check_cancel):
+def prepare(frame,found,check_cancel,progress=None):
     t=frame.timestamp.to_numpy(); h,l,c,o=[frame[k].to_numpy(float) for k in ('high','low','close','open')]
     prev=np.r_[c[0],c[:-1]]
     atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).rolling(14).mean().to_numpy()
     rows=[]; evidence=[]; active={}
     channels={'Ascending Channel':1,'Descending Channel':-1,'Horizontal Channel':0}
     for n,r in enumerate(found.sort_values(['detected_at','start'],kind='stable').to_dict('records')):
-        if n%100==0: check_cancel()
+        if n%100==0:
+            check_cancel()
+            if progress: progress(n,len(found))
         i=int(np.searchsorted(t,r['detected_at'])); p=sorted(set(r['swing_indices']))
         if i>=len(t) or not p or min(p)<0 or max(p)>i or not np.isfinite(atr[i]) or atr[i]<=0: continue
         a=atr[i]; first=min(p); x=np.arange(first,i+1)-i

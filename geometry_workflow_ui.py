@@ -361,6 +361,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     from entry_quality_v11 import outcome_features as outcomes_v11,decision as decision_v11
     v11_hash=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("adaptive_entry_v11.py","entry_quality_v11.py","local_geometry_entries.py","common_pattern_confirmations.py","trade_execution_policy.py"))).hexdigest()
     v11_rows=[]
+    v11_ledgers={}
+    v11_evidence={}
     for direction,mode,lookback,depth,age,bb,nearest,cap in ((1,"structure",30,.1,5,.25,False,float("inf")),(-1,"sweep",20,.05,5,0.,True,4.)):
         controls={}
         for family,rule in [(None,"none"),("early","room"),("early","room_unknown"),("breakout","acceleration"),("combined",{"early":"room","breakout":"acceleration"}),("combined",{"early":"room_unknown","breakout":"acceleration"})]:
@@ -372,6 +374,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
             save("adaptive_v11_"+tag+"_outcome_features",outcomes_v11(scoped))
             evidence,proposals=investigate(frame,scoped,audit,end)
+            v11_ledgers[(direction,family or "control",json.dumps(rule,sort_keys=True))]=scoped
+            v11_evidence[(direction,family or "control",json.dumps(rule,sort_keys=True))]=evidence
             save("adaptive_v11_"+tag+"_learning_evidence",evidence)
             save("adaptive_v11_"+tag+"_learning_proposals",proposals)
             if not scoped.empty and not audit.empty and "regime" in audit:
@@ -391,6 +395,38 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             v11_rows.extend(batch)
     save("adaptive_v11_comparison",pd.DataFrame(v11_rows))
     st.dataframe(pd.DataFrame(v11_rows),use_container_width=True)
+
+    from combined_research_v12 import combined_report,proposals_from_failures
+    combined_rows=[]
+    for name in found.pattern.unique():
+        selected={}
+        for side in (1,-1):
+            candidates=[r for r in v11_rows if r["pattern"]==name and r["side"]==side]
+            best=max(candidates,key=lambda r:r["net_r"])
+            selected[side]=(side,best["quality_family"],best["quality_rule"])
+        for label,keys in (("control",{s:(s,"control",json.dumps("none")) for s in (1,-1)}),("training_best",selected)):
+            check_cancel()
+            parts=[]
+            for side in (1,-1):
+                g=v11_ledgers[keys[side]]
+                parts.append(g if g.empty else g[g.pattern==name])
+            combined,overlap,stats=combined_report(*parts)
+            tag=hashlib.sha256(str(name).encode()).hexdigest()[:12]+"_"+label
+            save("adaptive_v12_combined_"+tag+"_trades",combined)
+            save("adaptive_v12_combined_"+tag+"_overlap",overlap)
+            combined_rows.append(dict(pattern=name,selection=label,buy_configuration=str(keys[1]),sell_configuration=str(keys[-1]),**stats))
+    combined_df=pd.DataFrame(combined_rows)
+    save("adaptive_v12_combined_comparison",combined_df)
+    st.subheader("Combined BUY + SELL — one active position")
+    st.dataframe(combined_df,use_container_width=True)
+    learning_rows=[]
+    for side in (1,-1):
+        key=(side,"control",json.dumps("none"))
+        for rule in proposals_from_failures(v11_evidence[key]):
+            for family in ("early","breakout","retest"):
+                learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,status="PROPOSED_NOT_TESTED"))
+    save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
+
 
 
 

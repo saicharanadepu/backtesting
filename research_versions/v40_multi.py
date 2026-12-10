@@ -40,10 +40,10 @@ def select_candidates(tf,step,group='Strong Candidates'):
         accepted.append(r)
     return pd.DataFrame(accepted),pd.DataFrame(blocked)
 
-def run(frame,found,step,start,end,tf,report_dir,check_cancel):
+def run(frame,found,step,start,end,tf,report_dir,check_cancel,candidate_group=None):
     import streamlit as st
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
-    group=st.session_state.get('v40_candidate_group','Strong Candidates')
+    group=candidate_group or st.session_state.get('v40_candidate_group','Strong Candidates')
     selected,blocked=select_candidates(tf,step,group)
     blocked.to_csv(path/'v40_blocked.csv',index=False)
     if selected.empty:

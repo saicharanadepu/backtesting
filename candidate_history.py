@@ -25,7 +25,7 @@ def enrich(d):
 
 def import_history(root):
     # Import exact historical comparison reports, not arbitrary similarly named summaries.
-    names={'mtf_confirmation_comparison_15M.csv','v31_comparison_15M.csv','v32_comparison_15M.csv','v33_comparison_15M.csv','v34_comparison_15M.csv','v35_comparison_15M.csv','v36_comparison_15M.csv','v37_comparison_15M.csv','v38_comparison_15M.csv'}
+    names={'mtf_confirmation_comparison_15M.csv','v31_comparison_15M.csv','v32_comparison_15M.csv','v33_comparison_15M.csv','v34_comparison_15M.csv','v35_comparison_15M.csv','v36_comparison_15M.csv','v37_comparison_15M.csv','v38_comparison_15M.csv','v39_comparison_15M.csv'}
     dest=HISTORY/'imports'; dest.mkdir(parents=True,exist_ok=True)
     for p in Path(root).rglob('*.csv'):
         if p.name not in names and p.name not in ('BTC_historical_configuration_registry.csv','BTC_registry_through_V34.csv','BTC_registry_through_V35.csv'): continue

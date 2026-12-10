@@ -560,6 +560,12 @@ def main():
     if geometry_only:
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
+        from research_version_runner import VERSIONS
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V3.5'])
+        legacy_pipeline=st.checkbox('Also run original full optimization pipeline',value=False)
+        if not research_versions and not legacy_pipeline:
+            st.warning('Select at least one research version or original pipeline.')
+            return
     else:
         geometry_frames=[entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
@@ -694,7 +700,9 @@ def main():
                         for chunk in iter(lambda:handle.read(1024*1024),b""):
                             h.update(chunk)
                     return h.hexdigest()
-                digest.update(("single-pattern-v1:"+str(selected_pattern)).encode())
+                digest.update(("single-pattern-v2:"+str(selected_pattern)+str(research_versions)+str(legacy_pipeline)).encode())
+                for source in sorted((Path(__file__).resolve().parent/"research_versions").glob("*.py")):
+                    digest.update(source.name.encode()); digest.update(source.read_bytes())
                 identity=digest.hexdigest()
                 run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
                 st.session_state["geometry_export_run"]=str(run_root)
@@ -755,12 +763,12 @@ def main():
                     st.metric("Selected pattern detections",len(found))
                     if not found.empty:
                         report_dir.mkdir(parents=True,exist_ok=True)
-                        from mtf_entry_research import run as run_mtf_confirmation
-                        run_mtf_confirmation(frame,found,step,start_ts,end_ts,tf,report_dir,check_cancel)
-                        if selected_pattern=="All Patterns":
+                        from research_version_runner import run_selected
+                        run_selected(research_versions,frame,found,step,start_ts,end_ts,tf,report_dir,check_cancel)
+                        if legacy_pipeline and selected_pattern=="All Patterns":
                             from all_pattern_baseline import run_baseline
                             run_baseline(found,frame,start_ts,end_ts,tf,report_dir,check_cancel)
-                        else:
+                        elif legacy_pipeline:
                             run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel,pattern=selected_pattern)
                         outcomes.append(dict(timeframe=tf,formations=len(found),status="Completed"))
                     else:

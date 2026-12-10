@@ -4,7 +4,7 @@ import pandas as pd
 from local_geometry_entries import simulate_entries, swing_structure_context
 from common_pattern_confirmations import PatternConfirmations
 
-def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None, filter_mode='control', start_at=None, direction=1, lookback=20, depth=.1, age=5, breakout_buffer=0., gate='all', experiment='control', quality_family=None, quality_rule='none', strict_experiment=False, adaptive_regime=False):
+def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None, filter_mode='control', start_at=None, direction=1, lookback=20, depth=.1, age=5, breakout_buffer=0., gate='all', experiment='control', quality_family=None, quality_rule='none', strict_experiment=False, adaptive_regime=False, sweep_structure=False):
     if "volume" not in frame: raise ValueError("Volume required")
     t=frame.timestamp.to_numpy()
     o,h,l,c,v=(frame[k].to_numpy(float) for k in ("open","high","low","close","volume"))
@@ -16,12 +16,12 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
     # Simulate once, rather than rebuilding full candle arrays per formation.
     indexed=found.reset_index(drop=True).copy()
     indexed["pattern"]=[str(i) for i in range(len(indexed))]
-    key=(buffer,max_risk,nearest,rr)
+    key=(buffer,max_risk,nearest,rr,sweep_structure)
     # Caller owns a cache restricted to one immutable frame and formation set.
     if simulation_cache is not None and key in simulation_cache:
         groups=simulation_cache[key]
     else:
-        candidates=simulate_entries(frame,indexed,buffer=buffer,max_risk=max_risk,nearest=nearest,rr=rr)
+        candidates=simulate_entries(frame,indexed,buffer=buffer,max_risk=max_risk,nearest=nearest,rr=rr,sweep_stop=sweep_structure)
         groups={k:g for k,g in candidates.groupby(["pattern","method","signal_at","side"])}
         if simulation_cache is not None:
             simulation_cache.clear()
@@ -111,6 +111,16 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             quality_ok=not active or all(quality_pass(quality,x) for x in (rule if isinstance(rule,list) else [rule]))
             if active and family=="early" and not strict_experiment:
                 accepted=base_ok and early_ok and regime!="unknown"
+            if sweep_structure:
+                from sweep_structure_research import confirmed_sweep
+                actual=confirmed_sweep(h,l,c,atr,i,side)
+                quality["confirmed_pivot_sweep"]=actual is not None
+                if actual is not None:
+                    quality["pivot_sweep_age"]=i-actual["sweep_index"]
+                    quality["pivot_sweep_depth_atr"]=actual["depth_atr"]
+                    quality["pivot_sweep_reclaim_atr"]=actual["reclaim_atr"]
+                    if family=="early":
+                        accepted=bool(rejection>=.7 and rv>=1.2 and momentum>=.25)
             accepted=accepted and quality_ok
             checks.update(quality,quality_pass=quality_ok,quality_family=quality_family,quality_rule=rule,liquidity_unknown=not np.isfinite(quality["liquidity_room_r"]))
             reason="Confirmed structure, volume and momentum" if accepted else ("Wait for next confirmed event: "+family if not gate_ok else "Confirmation threshold not met")

@@ -84,14 +84,16 @@ def overview():
     st.caption(f"{len(meaningful):,} configurations with resolved outcomes · {len(completed)-len(meaningful):,} without nonzero outcomes")
     if meaningful:
         latest=max(meaningful,key=lambda r:r.get("finished_at") or r["created_at"])
-        st.subheader("Latest completed execution")
+        st.subheader("Current execution versus best prior comparable execution")
         st.caption(f'{latest["timeframe"]} · {latest["side"]} · {latest["version"]}')
         current=json.loads(latest["metrics"] or "{}")
         peers=[r for r in meaningful if r["id"]!=latest["id"] and r["timeframe"]==latest["timeframe"] and r["side"]==latest["side"] and json.loads(r["scope"])==json.loads(latest["scope"]) and r["config_id"]!=latest["config_id"] and (r.get("finished_at") or r["created_at"])<(latest.get("finished_at") or latest["created_at"])]
-        peers.sort(key=lambda r:r.get("finished_at") or r["created_at"],reverse=True)
+        peers=[r for r in peers if isinstance(json.loads(r["metrics"] or "{}").get("net_r"),(int,float))]
+        peers.sort(key=lambda r:json.loads(r["metrics"])["net_r"],reverse=True)
         previous=None
         if peers:
-            reference=st.selectbox("Compare against",peers,format_func=lambda r:f'{r["version"]} · {r["id"][:8]}',key="rw_latest_reference")
+            reference=peers[0]
+            st.caption(f'Best prior comparable execution: {reference["version"]} · {reference["id"][:8]}')
             previous=json.loads(reference["metrics"] or "{}")
         cols=st.columns(4)
         for col,key,label in zip(cols,("win_rate","loss_rate","net_r","drawdown_r"),("Win rate","Loss rate","Net R","Drawdown R")):

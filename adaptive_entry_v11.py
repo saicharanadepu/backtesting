@@ -4,7 +4,7 @@ import pandas as pd
 from local_geometry_entries import simulate_entries, swing_structure_context
 from common_pattern_confirmations import PatternConfirmations
 
-def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None, filter_mode='control', start_at=None, direction=1, lookback=20, depth=.1, age=5, breakout_buffer=0., gate='all', experiment='control', quality_family=None, quality_rule='none'):
+def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regime_policy=False,execution_policy=False,buffer=.25,max_risk=float('inf'),nearest=False,rr=2.,simulation_cache=None, filter_mode='control', start_at=None, direction=1, lookback=20, depth=.1, age=5, breakout_buffer=0., gate='all', experiment='control', quality_family=None, quality_rule='none', strict_experiment=False, adaptive_regime=False):
     if "volume" not in frame: raise ValueError("Volume required")
     t=frame.timestamp.to_numpy()
     o,h,l,c,v=(frame[k].to_numpy(float) for k in ("open","high","low","close","volume"))
@@ -92,6 +92,9 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             elif experiment=="breakout_context" and family=="breakout":
                 allowed=regime!="unknown" and aligned and displacement and volume_ok and (swing_break or swing.swing_structure==("BULL" if side==1 else "BEAR"))
                 passed=True
+            if adaptive_regime:
+                aligned=(regime=="uptrend" and side==1) or (regime=="downtrend" and side==-1)
+                allowed=(aligned and (breakout_ok or retest_ok or early_ok)) or (regime=="sideways" and (early_ok or retest_ok)) or (regime!="unknown" and regime!="sideways" and not aligned and sweep and swing_break and displacement and volume_ok)
             accepted=base_ok and allowed and passed and gate_ok
             checks.update(base_ok=base_ok,regime_allowed=allowed,legacy_filter_pass=passed,method_gate_pass=gate_ok,rejection_strength=rejection,experiment=experiment)
             ledger=groups.get((str(formation_id),method,ts,side))
@@ -99,8 +102,8 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             quality.update(sweep_confirmed=bool(sweep),structure_shift=bool(swing_break),displacement_volume=bool(displacement and volume_ok),retest_confirmed=bool(retest_ok and family=="retest"))
             rule=quality_rule.get(family,"none") if isinstance(quality_rule,dict) else quality_rule
             active=quality_family==family or (quality_family=="combined" and family in ("early","breakout","retest"))
-            quality_ok=not active or quality_pass(quality,rule)
-            if active and family=="early":
+            quality_ok=not active or all(quality_pass(quality,x) for x in (rule if isinstance(rule,list) else [rule]))
+            if active and family=="early" and not strict_experiment:
                 accepted=base_ok and early_ok and regime!="unknown"
             accepted=accepted and quality_ok
             checks.update(quality,quality_pass=quality_ok,quality_family=quality_family,quality_rule=rule,liquidity_unknown=not np.isfinite(quality["liquidity_room_r"]))

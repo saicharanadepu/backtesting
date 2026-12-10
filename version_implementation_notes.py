@@ -62,6 +62,8 @@ NOTES=[
   ]
 ]
 
+NOTES.append(['V4.0','Best candidate portfolio','Freeze qualifying source configurations; independent and combined replay; chronological execution','Source hash required; no automatic promotion'])
+
 def render():
     import streamlit as st
     import pandas as pd

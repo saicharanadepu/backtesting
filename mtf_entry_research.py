@@ -42,99 +42,63 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     from pathlib import Path
     from trade_execution_policy import enforce
     if step!=900: return
-    frame=frame[frame.timestamp+step<=end].reset_index(drop=True)
+    check_cancel()
     indexed=found.reset_index(drop=True).copy()
     names=indexed.pattern.to_dict()
     indexed['pattern']=indexed.index.astype(str)
-    base=simulate_entries(frame,indexed)
+    base=simulate_entries(frame[frame.timestamp+step<=end].reset_index(drop=True),indexed)
+    if base.empty: return
     base['formation_id']=base.pattern.astype(int)
     base['pattern']=base.formation_id.map(names)
     base=base[(base.signal_at>=start)&(base.entry_at<end)].copy()
-    if base.empty: return
-    t=frame.timestamp.to_numpy()
-    o,h,l,c=[frame[k].to_numpy(float) for k in ('open','high','low','close')]
-    prev=np.r_[c[:1],c[:-1]]
-    atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).rolling(14).mean().to_numpy()
-    ctx=candles(frame)
-    ctx['known_at']=ctx.signal_at+step
-    for seconds,label in ((3600,'h1'),(14400,'h4')):
-        x=context(frame,step,seconds).add_prefix(label+'_')
-        ctx=pd.merge_asof(ctx,x.sort_values(label+'_available'),left_on='known_at',right_on=label+'_available',direction='backward')
-    records=ctx.to_dict('records')
-    rows=[]; rejected=[]
-    progress=st.progress(0)
-    for n,row in enumerate(base.to_dict('records')):
-        if n%500==0:
-            check_cancel()
-            progress.progress(n/max(1,len(base)))
-        i=int(np.searchsorted(t,row['signal_at'])); side=int(row['side'])
-        desired='BULL' if side==1 else 'BEAR'
-        chosen=None; reason='confirmation_timeout'
-        for j in range(i,min(i+5,len(t)-1)):
-            if (l[j]<=row['sl'] if side==1 else h[j]>=row['sl']):
-                reason='structure_invalidated'; break
-            x=records[j]
-            candle=x['candle_'+str(side)]
-            event=x['h1_recent_event']
-            shift=event in (('BULL_CHOCH','BULL_BOS','UP_BREAK') if side==1 else ('BEAR_CHOCH','BEAR_BOS','DOWN_BREAK'))
-            sweep=x['h1_sweep_'+str(side)]==True
-            aligned=x['h1_swing_structure']==desired
-            regime=x['h4_swing_structure']
-            if candle=='NONE' or not (aligned or shift or sweep): continue
-            # 4H is recorded, not a directional veto.
-            chosen=(j,x,candle,shift,sweep,aligned); break
-        if chosen is None:
-            rejected.append(dict(formation_id=row['formation_id'],pattern=row['pattern'],method=row['method'],side=side,signal_at=row['signal_at'],reason=reason)); continue
-        j,x,candle,shift,sweep,aligned=chosen
-        # Latest confirmed local pivot or the confirmation-window extreme.
-        series=l if side==1 else -h
-        pivots=[k for k in range(max(2,i-20),j-1) if series[k]<min(series[k-2:k]) and series[k]<min(series[k+1:k+3])]
-        anchor=min(pivots[-1],i) if pivots else i
-        stop=(min(l[anchor:j+1]) if side==1 else max(h[anchor:j+1]))-side*.25*atr[j]
-        entry=o[j+1]*(1+side*.0005); risk=side*(entry-stop)
-        if not np.isfinite(risk) or risk<=0 or risk>6*atr[j]:
-            rejected.append(dict(formation_id=row['formation_id'],pattern=row['pattern'],method=row['method'],side=side,signal_at=row['signal_at'],reason='invalid_or_wide_stop')); continue
-        target=entry+side*2*risk
-        limit=min(len(t),j+81); k=limit-1; raw=c[k]
-        status='TIMEOUT' if limit-j-1==80 else 'CENSORED'
-        for z in range(j+1,limit):
-            if (l[z]<=stop if side==1 else h[z]>=stop):
-                k=z; raw=min(o[z],stop) if side==1 else max(o[z],stop); status='SL'; break
-            if (h[z]>=target if side==1 else l[z]<=target):
-                k=z; raw=target; status='TP'; break
-        exit_price=raw*(1-side*.0005)
-        net=(side*(exit_price-entry)-.001*(entry+exit_price))/risk
-        rows.append(dict(row,original_signal_at=row['signal_at'],signal_at=int(t[j]),entry_at=int(t[j+1]),entry=entry,sl=stop,tp=target,exit_at=int(t[k]),exit_price=exit_price,status=status,net_r=net if status!='CENSORED' else np.nan,risk_atr=risk/atr[j],delay_bars=j-i,candle=candle,h4_regime=x['h4_swing_structure'],h1_structure=x['h1_swing_structure'],h1_event=x['h1_recent_event'],h1_sweep=sweep,entry_reason='1H aligned' if aligned else '1H structure shift' if shift else '1H liquidity reclaim',stop_reason='confirmed pivot / confirmation extreme + 0.25 ATR'))
-    progress.progress(1.)
-    enhanced=pd.DataFrame(rows) if rows else base.iloc[:0].copy()
+    base.loc[base.exit_at>=end,'status']='CENSORED'
+    base.loc[base.status.eq('CENSORED'),'net_r']=np.nan
+    base=base.merge(candles(frame),on='signal_at',how='left',validate='many_to_one')
+    base['candle']=np.where(base.side.eq(1),base['candle_1'],base['candle_-1'])
+    confirmed=base.candle.notna()&base.candle.ne('NONE')
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
-    summaries=[]; details=[]
-    for version,ledger in [('Baseline',base),('Adaptive MTF V2',enhanced)]:
+    summaries=[]; details=[]; audits=[]
+    for version,ledger in [('V3.0 Baseline',base),('V3.1 Candle only',base.loc[confirmed])]:
         check_cancel()
-        # Deterministic priority, no future outcome used. Same direction and entry candle are one opportunity.
         ordered=ledger.sort_values(['entry_at','signal_at','formation_id','method'],kind='stable')
         dup=ordered.duplicated(['entry_at','side'])
-        unique=ordered.loc[~dup]
-        executed,audit=enforce(unique)
-        audit['version']=version
-        audit.to_csv(path/f'mtf_execution_audit_{version.replace(" ","_")}_{tf}.csv',index=False)
-        ordered.loc[dup].to_csv(path/f'mtf_duplicates_{version.replace(" ","_")}_{tf}.csv',index=False)
+        executed,audit=enforce(ordered.loc[~dup])
         executed['version']=version
         details.append(executed)
+        audit['version']=version
+        audits.append(audit)
+        ordered.loc[dup].to_csv(path/f'v31_duplicates_{version.split()[0]}_{tf}.csv',index=False)
         for side in ('ALL',1,-1):
             g=executed if side=='ALL' else executed[executed.side==side]
             raw=ordered if side=='ALL' else ordered[ordered.side==side]
-            dups=ordered.loc[dup] if side=='ALL' else ordered.loc[dup & ordered.side.eq(side)]
-            summaries.append(dict(version=version,side=side,raw_signals=len(raw),duplicate_signals=len(dups),position_active_rejections=len(raw)-len(dups)-len(g),**stats(g)))
+            original=base if side=='ALL' else base[base.side==side]
+            dups=ordered.loc[dup] if side=='ALL' else ordered.loc[dup&ordered.side.eq(side)]
+            summaries.append(dict(version=version,scope='portfolio',side=side,raw_signals=len(original),confirmation_rejections=len(original)-len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
         for key,g in executed.groupby(['pattern','method','side']):
-            summaries.append(dict(version=version,pattern=key[0],method=key[1],side=key[2],**stats(g)))
+            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],**stats(g)))
     report=pd.DataFrame(summaries)
     evidence=pd.concat(details,ignore_index=True)
-    report.to_csv(path/f'mtf_confirmation_comparison_{tf}.csv',index=False)
-    evidence.to_csv(path/f'mtf_trade_evidence_{tf}.csv',index=False)
-    pd.DataFrame(rejected).to_csv(path/f'mtf_confirmation_rejections_{tf}.csv',index=False)
-    st.subheader('MTF V2 · chronological execution')
-    st.caption('One active position per version; four-bar confirmation window; 4H context is not a veto.')
-    st.dataframe(report,hide_index=True)
-    st.download_button('Download MTF comparison',report.to_csv(index=False),'mtf_confirmation_comparison.csv',key='mtf_comparison_'+tf)
-    st.download_button('Download individual trades',evidence.to_csv(index=False),'mtf_trade_evidence.csv',key='mtf_evidence_'+tf)
+    # Excursions exclude the exit candle because intrabar ordering is unknown.
+    t=frame.timestamp.to_numpy(); h=frame.high.to_numpy(); l=frame.low.to_numpy()
+    mfe=[]; mae=[]; post=[]
+    for n,row in enumerate(evidence.itertuples()):
+        if n%500==0: check_cancel()
+        i=np.searchsorted(t,row.entry_at); k=np.searchsorted(t,row.exit_at)
+        risk=abs(row.entry-row.sl)
+        if k>i and risk>0:
+            mfe.append(max(0,(max(h[i:k])-row.entry) if row.side==1 else (row.entry-min(l[i:k])))/risk)
+            mae.append(max(0,(row.entry-min(l[i:k])) if row.side==1 else (max(h[i:k])-row.entry))/risk)
+        else: mfe.append(np.nan); mae.append(np.nan)
+        z=min(len(t),k+51,np.searchsorted(t,end))
+        post.append(bool((h[k+1:z]>=row.tp).any() if row.side==1 else (l[k+1:z]<=row.tp).any()) if row.status=='SL' and z>k+1 else None)
+    evidence['mfe_r_before_exit_bar']=mfe; evidence['mae_r_before_exit_bar']=mae; evidence['target_hit_within_50_bars_after_sl']=post
+    report.to_csv(path/f'v31_comparison_{tf}.csv',index=False)
+    evidence.to_csv(path/f'v31_trade_evidence_{tf}.csv',index=False)
+    pd.concat(audits,ignore_index=True).to_csv(path/f'v31_execution_audit_{tf}.csv',index=False)
+    base.loc[~confirmed].assign(reason='no_directional_candle').to_csv(path/f'v31_confirmation_rejections_{tf}.csv',index=False)
+    st.subheader('V3.1 · isolated candlestick confirmation')
+    st.caption('Same original entry, SL, TP and costs; one active position per version. No delayed entry or HTF filter.')
+    st.dataframe(report[report.scope.eq('portfolio')],hide_index=True)
+    st.dataframe(report[report.scope.eq('executed_pattern')],hide_index=True)
+    st.download_button('Download V3.1 comparison',report.to_csv(index=False),'v31_comparison_15M.csv',key='v31_comparison_'+tf)
+    st.download_button('Download V3.1 trades',evidence.to_csv(index=False),'v31_trade_evidence_15M.csv',key='v31_evidence_'+tf)

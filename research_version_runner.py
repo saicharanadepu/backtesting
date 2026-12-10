@@ -4,9 +4,9 @@ from pathlib import Path
 import pandas as pd
 import hashlib,json
 from datetime import datetime,timezone
-VERSIONS={'V2':'v2','V3.0 / V3.1':'v31','V3.2':'v32','V3.3':'v33','V3.4':'v34','V3.5':'v35','V3.6':'v36','V3.7':'v37','V3.8':'v38','V3.9':'v39','V4.0':'v40','V4.1':'v41','V4.2':'v42','V4.3':'v43','V4.4':'v44','V4.5':'v45','V4.6':'v46','V4.7':'v47','V4.8':'v48','V5.0':'v50','V5.1':'v51','V5.1.1':'v511','V5.2':'v52','V6.0':'v60','V6.1':'v61','V6.2':'v62','V6.3':'v63','V6.4':'v64','V6.5':'v65','V6.6':'v66'}
+VERSIONS={'V2':'v2','V3.0 / V3.1':'v31','V3.2':'v32','V3.3':'v33','V3.4':'v34','V3.5':'v35','V3.6':'v36','V3.7':'v37','V3.8':'v38','V3.9':'v39','V4.0':'v40','V4.1':'v41','V4.2':'v42','V4.3':'v43','V4.4':'v44','V4.5':'v45','V4.6':'v46','V4.7':'v47','V4.8':'v48','V5.0':'v50','V5.1':'v51','V5.1.1':'v511','V5.2':'v52','V6.0':'v60','V6.1':'v61','V6.2':'v62','V6.3':'v63','V6.4':'v64','V6.5':'v65','V6.6':'v66','V6.7':'v67'}
 def supported(version,step):
-    if version in ('V6.0','V6.1','V6.2','V6.3','V6.4','V6.5','V6.6'): return True
+    if version in ('V6.0','V6.1','V6.2','V6.3','V6.4','V6.5','V6.6','V6.7'): return True
     ceiling=3600 if version in ('V2','V3.3') else 14400 if version=='V3.4' else 86400
     return step<=ceiling and ceiling%step==0
 def run_selected(versions,frame,found,step,start,end,tf,report_dir,check_cancel):
@@ -25,7 +25,7 @@ def run_selected(versions,frame,found,step,start,end,tf,report_dir,check_cancel)
         module.run(frame,found,step,start,end,tf,dest,check_cancel)
         from ai_evaluation_summary import render
         render(dest,version,tf,start,end)
-        if version in ('V4.0','V4.1','V4.2','V4.3','V4.4','V4.5','V4.6','V4.7','V4.8','V5.0','V5.1','V5.1.1','V5.2','V6.0','V6.1','V6.2','V6.3','V6.4','V6.5','V6.6'): continue
+        if version in ('V4.0','V4.1','V4.2','V4.3','V4.4','V4.5','V4.6','V4.7','V4.8','V5.0','V5.1','V5.1.1','V5.2','V6.0','V6.1','V6.2','V6.3','V6.4','V6.5','V6.6','V6.7'): continue
         files=list(dest.glob('*comparison*.csv'))
         for p in files:
             d=pd.read_csv(p)

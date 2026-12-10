@@ -41,7 +41,9 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     import streamlit as st
     from pathlib import Path
     from trade_execution_policy import enforce
+    import hashlib
     if step!=900: return
+    check_cancel()
     frame=frame[frame.timestamp+step<=end].reset_index(drop=True)
     indexed=found.reset_index(drop=True).copy()
     names=indexed.pattern.to_dict()
@@ -53,80 +55,61 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     base=base[(base.signal_at>=start)&(base.entry_at<end)].copy()
     base.loc[base.exit_at>=end,'status']='CENSORED'
     base.loc[base.status.eq('CENSORED'),'net_r']=np.nan
-    t=frame.timestamp.to_numpy()
-    o,h,l,c=[frame[k].to_numpy(float) for k in ('open','high','low','close')]
+    base['known_at']=base.signal_at+step
+    ctx=context(frame,step,3600)
+    ctx['previous_structure']=ctx.swing_structure.shift()
+    ctx['previous_event']=ctx.structure_event.shift()
+    base=pd.merge_asof(base.sort_values('known_at'),ctx.add_prefix('h1_').sort_values('h1_available'),left_on='known_at',right_on='h1_available',direction='backward',tolerance=3599)
+    desired=np.where(base.side.eq(1),'BULL','BEAR')
+    aligned=base.h1_swing_structure.eq(desired)
+    sweep=pd.Series(np.where(base.side.eq(1),base['h1_sweep_1'].eq(True),base['h1_sweep_-1'].eq(True)),index=base.index)
+    event=base.h1_recent_event.fillna('NONE')
+    bos=event.eq(pd.Series(np.where(base.side.eq(1),'BULL_BOS','BEAR_BOS'),index=base.index))
+    choch=event.eq(pd.Series(np.where(base.side.eq(1),'BULL_CHOCH','BEAR_CHOCH'),index=base.index))
+    # Pullback proxy: aligned structure with a recent sweep or fresh BOS after mixed structure.
+    pullback=aligned&(sweep|(bos&base.h1_previous_structure.eq('MIXED')))
+    adaptive=(aligned&(bos|sweep))|(choch&sweep)
+    rules={'V3.0 Baseline':pd.Series(True,index=base.index),'V3.3.1 Alignment':aligned,'V3.3.2 Sweep reclaim':sweep,'V3.3.3 BOS':bos,'V3.3.4 CHoCH':choch,'V3.3.5 Pullback proxy':pullback,'V3.3.6 Adaptive':adaptive}
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     summaries=[]; details=[]; audits=[]; rejected=[]
     progress=st.progress(0.)
-    for delay in range(5):
+    for n,(version,mask) in enumerate(rules.items()):
         check_cancel()
-        version='V3.0 Baseline' if delay==0 else f'V3.2 Delay {delay}'
-        if delay==0:
-            ledger=base.copy()
-            ledger['original_signal_at']=ledger.signal_at
-            ledger['delay_bars']=0
-        else:
-            rows=[]
-            for n,row in enumerate(base.to_dict('records')):
-                if n%500==0:
-                    check_cancel()
-                    progress.progress((delay-1+n/max(1,len(base)))/4)
-                i=int(np.searchsorted(t,row['signal_at']))
-                j=i+delay; e=j+1; side=int(row['side']); stop=float(row['sl'])
-                reason=None
-                if e>=len(t): reason='outside_test_window'
-                elif (l[i+1:e]<=stop).any() if side==1 else (h[i+1:e]>=stop).any(): reason='structure_invalidated'
-                if reason is None:
-                    entry=o[e]*(1+side*.0005)
-                    risk=side*(entry-stop)
-                    if not np.isfinite(risk) or risk<=0: reason='invalid_entry_risk'
-                if reason:
-                    rejected.append(dict(version=version,formation_id=row['formation_id'],pattern=row['pattern'],method=row['method'],side=side,signal_at=row['signal_at'],reason=reason))
-                    continue
-                target=entry+side*2*risk
-                limit=min(len(t),e+80); k=limit-1; raw=c[k]
-                status='TIMEOUT' if limit-e==80 else 'CENSORED'
-                for z in range(e,limit):
-                    if (l[z]<=stop if side==1 else h[z]>=stop):
-                        k=z; raw=min(o[z],stop) if side==1 else max(o[z],stop); status='SL'; break
-                    if (h[z]>=target if side==1 else l[z]<=target):
-                        k=z; raw=target; status='TP'; break
-                exit_price=raw*(1-side*.0005)
-                net=(side*(exit_price-entry)-.001*(entry+exit_price))/risk
-                oldrisk=abs(row['entry']-stop)
-                rows.append(dict(row,original_signal_at=row['signal_at'],signal_at=int(t[j]),entry_at=int(t[e]),entry=entry,tp=target,exit_at=int(t[k]),exit_price=exit_price,status=status,net_r=net if status!='CENSORED' else np.nan,delay_bars=delay,risk_atr=row['risk_atr']*risk/oldrisk if oldrisk else np.nan))
-            ledger=pd.DataFrame(rows) if rows else base.iloc[:0].copy()
-        ordered=ledger.sort_values(['entry_at','signal_at','formation_id','method'],kind='stable')
+        ordered=base.loc[mask].sort_values(['entry_at','signal_at','formation_id','method'],kind='stable')
         dup=ordered.duplicated(['entry_at','side'])
         executed,audit=enforce(ordered.loc[~dup])
         executed['version']=version; audit['version']=version
         details.append(executed); audits.append(audit)
+        rejected.append(base.loc[~mask,['formation_id','pattern','method','side','signal_at']].assign(version=version,reason='rule_not_confirmed'))
         for side in ('ALL',1,-1):
             g=executed if side=='ALL' else executed[executed.side==side]
             raw=ordered if side=='ALL' else ordered[ordered.side==side]
             original=base if side=='ALL' else base[base.side==side]
             dups=ordered.loc[dup] if side=='ALL' else ordered.loc[dup&ordered.side.eq(side)]
-            summaries.append(dict(version=version,scope='portfolio',side=side,delay_bars=delay,raw_signals=len(original),invalidated_or_unavailable=len(original)-len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
+            summaries.append(dict(version=version,scope='portfolio',side=side,raw_signals=len(original),confirmation_rejections=len(original)-len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
         for key,g in executed.groupby(['pattern','method','side']):
-            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],delay_bars=delay,**stats(g)))
-    progress.progress(1.)
+            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],**stats(g)))
+        progress.progress((n+1)/len(rules))
     report=pd.DataFrame(summaries); evidence=pd.concat(details,ignore_index=True)
-    mfe=[]; mae=[]; post=[]
-    for n,row in enumerate(evidence.itertuples()):
-        if n%500==0: check_cancel()
-        i=np.searchsorted(t,row.entry_at); k=np.searchsorted(t,row.exit_at); risk=abs(row.entry-row.sl)
-        mfe.append(max(0,max(h[i:k])-row.entry if row.side==1 else row.entry-min(l[i:k]))/risk if k>i and risk>0 else np.nan)
-        mae.append(max(0,row.entry-min(l[i:k]) if row.side==1 else max(h[i:k])-row.entry)/risk if k>i and risk>0 else np.nan)
-        z=min(len(t),k+51)
-        post.append(bool((h[k+1:z]>=row.tp).any() if row.side==1 else (l[k+1:z]<=row.tp).any()) if row.status=='SL' and z>k+1 else None)
-    evidence['mfe_r_before_exit_bar']=mfe; evidence['mae_r_before_exit_bar']=mae; evidence['target_hit_within_50_bars_after_sl']=post
-    report.to_csv(path/f'v32_comparison_{tf}.csv',index=False)
-    evidence.to_csv(path/f'v32_trade_evidence_{tf}.csv',index=False)
-    pd.concat(audits,ignore_index=True).to_csv(path/f'v32_execution_audit_{tf}.csv',index=False)
-    pd.DataFrame(rejected,columns=['version','formation_id','pattern','method','side','signal_at','reason']).to_csv(path/f'v32_rejections_{tf}.csv',index=False)
-    st.subheader('V3.2 · isolated entry timing')
-    st.caption('Fixed delays 0–4 candles; original stop price, recalculated 2R target, no candle or HTF filters. Risk ATR uses original signal ATR.')
+    report.to_csv(path/f'v33_comparison_{tf}.csv',index=False)
+    evidence.to_csv(path/f'v33_trade_evidence_{tf}.csv',index=False)
+    pd.concat(audits,ignore_index=True).to_csv(path/f'v33_execution_audit_{tf}.csv',index=False)
+    pd.concat(rejected,ignore_index=True).to_csv(path/f'v33_rejections_{tf}.csv',index=False)
+    # Persist each completed run separately, with scope and source fingerprints.
+    import json
+    from datetime import datetime,timezone
+    history=Path.home()/'.btc_backtesting'/'master_research_history'
+    history.mkdir(parents=True,exist_ok=True)
+    digest=hashlib.sha256(pd.util.hash_pandas_object(frame[['timestamp','open','high','low','close']],index=False).values.tobytes()).hexdigest()
+    stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    dest=history/f'V33_{tf}_{start}_{end}_{stamp}'
+    dest.mkdir()
+    report.to_csv(dest/'comparison.csv',index=False)
+    (dest/'scope.json').write_text(json.dumps(dict(version='V3.3',start=int(start),end=int(end),timeframe=tf,dataset_hash=digest,patterns=sorted(set(names.values())),source_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),rules=list(rules),decision='PENDING_REVIEW'),indent=2),encoding='utf-8')
+    st.subheader('V3.3 · isolated 1H structure')
+    st.caption('Confirmed 1H candles only. Original entry, SL and TP. Pullback is a proxy, not a level-retest detector.')
     st.dataframe(report[report.scope.eq('portfolio')],hide_index=True)
     st.dataframe(report[report.scope.eq('executed_pattern')],hide_index=True)
-    st.download_button('Download V3.2 comparison',report.to_csv(index=False),'v32_comparison_15M.csv',key='v32_comparison_'+tf)
-    st.download_button('Download V3.2 trades',evidence.to_csv(index=False),'v32_trade_evidence_15M.csv',key='v32_evidence_'+tf)
+    st.download_button('Download V3.3 comparison',report.to_csv(index=False),'v33_comparison_15M.csv',key='v33_comparison_'+tf)
+    st.download_button('Download V3.3 trades',evidence.to_csv(index=False),'v33_trade_evidence_15M.csv',key='v33_evidence_'+tf)
+    st.caption(f'Persistent research summary: {dest}')

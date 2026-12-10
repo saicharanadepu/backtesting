@@ -16,6 +16,7 @@ def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
             if k==i and i>=4:
                 d["acceleration_atr"]=side*((c[i]-c[i-1])-(c[i-1]-c[i-4])/3)/atr[i]
             break
+    d["sweep_quality"]=bool(np.isfinite(d["sweep_depth_atr"]) and .1<=d["sweep_depth_atr"]<=1.5 and d["reclaim_atr"]>=.15 and d["sweep_age"]<=3)
     if i>=3 and np.isfinite(atr[i]) and atr[i]>0:
         d["reversal_body_atr"]=side*(c[i]-c[i-1])/atr[i]
         span=h[i]-l[i]
@@ -33,6 +34,7 @@ def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
 
 def quality_pass(d,rule):
     if rule=="none": return True
+    if rule=="sweep_quality": return bool(d.get("sweep_quality",False))
     if rule in ("sweep_confirmed","structure_shift","displacement_volume","retest_confirmed"): return bool(d.get(rule,False))
     if rule=="strong_close": return d["directional_close"]>=.75
     if rule=="impulse": return d["reversal_body_atr"]>=.5

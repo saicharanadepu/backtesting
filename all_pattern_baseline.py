@@ -6,7 +6,12 @@ from trade_execution_policy import enforce
 
 def run_baseline(found,frame,start,end,tf,report_dir,check_cancel):
     check_cancel()
-    trades=simulate_entries(frame,found)
+    indexed=found.reset_index(drop=True).copy()
+    names=indexed["pattern"].to_dict()
+    indexed["pattern"]=indexed.index.astype(str)
+    trades=simulate_entries(frame,indexed)
+    trades["formation_id"]=trades["pattern"].astype(int)
+    trades["pattern"]=trades["formation_id"].map(names)
     trades=trades[(trades.signal_at>=start)&(trades.entry_at<end)].copy()
     trades.loc[trades.exit_at>=end,"status"]="CENSORED"
     trades.loc[trades.status=="CENSORED","net_r"]=float("nan")
@@ -18,7 +23,7 @@ def run_baseline(found,frame,start,end,tf,report_dir,check_cancel):
     summary=pd.DataFrame(rows)
     summary.to_csv(report_dir/"all_patterns_summary.csv",index=False)
     if not trades.empty:
-        combined,audit=enforce(trades.assign(formation_id=trades.formation_start))
+        combined,audit=enforce(trades)
         pd.DataFrame([dict(timeframe=tf,total_trades=len(combined),**metrics(combined))]).to_csv(report_dir/"all_patterns_combined_summary.csv",index=False)
         st.write("Combined baseline — one active position per timeframe")
         st.dataframe(pd.DataFrame([metrics(combined)]))

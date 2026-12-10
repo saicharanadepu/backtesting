@@ -33,6 +33,7 @@ def quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age):
 
 def quality_pass(d,rule):
     if rule=="none": return True
+    if rule in ("sweep_confirmed","structure_shift","displacement_volume","retest_confirmed"): return bool(d.get(rule,False))
     if rule=="strong_close": return d["directional_close"]>=.75
     if rule=="impulse": return d["reversal_body_atr"]>=.5
     if rule=="momentum3": return d["momentum_3_atr"]>=.5

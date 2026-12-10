@@ -15,12 +15,12 @@ def compact(path,version='',tf='',start=None,end=None):
         try: d=pd.read_csv(p)
         except (pd.errors.EmptyDataError,UnicodeError): continue
         if d.empty: continue
-        cols=[k for k in ('experiment','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
+        cols=[k for k in ('experiment','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
         if not cols: continue
         n=len(d)
-        if n>20:
+        if n>50:
             if 'net_r' in d: d=d.sort_values('net_r',ascending=False)
-            d=d.head(20)
+            d=d.head(50)
         lines.append(f'[{p.name}] {len(d)}/{n} rows'+(' (truncated)' if n>len(d) else ''))
         lines.append(d[cols].round(3).to_csv(index=False).strip())
     return '\n'.join(lines)
@@ -31,7 +31,7 @@ def render(path,version='',tf='',start=None,end=None):
     if '[' not in summary: return
     Path(path,'AI_Evaluation_Summary.txt').write_text(summary,encoding='utf-8')
     with st.expander('AI Evaluation Summary — copy values',expanded=True):
-        st.caption('Use the copy icon on the text block. Large tables show at most 20 rows each; full CSVs remain local.')
+        st.caption('Use the copy icon on the text block. Large tables show at most 50 rows each; full CSVs remain local.')
         st.code(summary,language=None)
         st.download_button('Download summary text',summary,'AI_Evaluation_Summary.txt',key='ai_summary_'+str(path))
 

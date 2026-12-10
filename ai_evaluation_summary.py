@@ -1,0 +1,45 @@
+"""Compact copyable research reports; never include individual trades."""
+from pathlib import Path
+import pandas as pd
+import json
+from datetime import datetime,timezone
+
+def compact(path,version='',tf='',start=None,end=None):
+    path=Path(path)
+    lines=[f'AI EVALUATION | {version} | {tf} | {path.name}']
+    if start is not None and end is not None:
+        lines.append('UTC scope: '+datetime.fromtimestamp(start,timezone.utc).isoformat()+' to '+datetime.fromtimestamp(end,timezone.utc).isoformat()+' (exclusive)')
+    for p in sorted(path.glob('*.csv')):
+        name=p.stem.lower()
+        if not any(k in name for k in ('comparison','yearly','exit_diagnostics','portfolio','selected','best','individual','candidates')) or any(k in name for k in ('trades','audit','evidence')): continue
+        try: d=pd.read_csv(p)
+        except (pd.errors.EmptyDataError,UnicodeError): continue
+        if d.empty: continue
+        cols=[k for k in ('experiment','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
+        if not cols: continue
+        n=len(d)
+        if n>20:
+            if 'net_r' in d: d=d.sort_values('net_r',ascending=False)
+            d=d.head(20)
+        lines.append(f'[{p.name}] {len(d)}/{n} rows'+(' (truncated)' if n>len(d) else ''))
+        lines.append(d[cols].round(3).to_csv(index=False).strip())
+    return '\n'.join(lines)
+
+def render(path,version='',tf='',start=None,end=None):
+    import streamlit as st
+    summary=compact(path,version,tf,start,end)
+    if '[' not in summary: return
+    Path(path,'AI_Evaluation_Summary.txt').write_text(summary,encoding='utf-8')
+    with st.expander('AI Evaluation Summary — copy values',expanded=True):
+        st.caption('Use the copy icon on the text block. Large tables show at most 20 rows each; full CSVs remain local.')
+        st.code(summary,language=None)
+        st.download_button('Download summary text',summary,'AI_Evaluation_Summary.txt',key='ai_summary_'+str(path))
+
+def existing_reports():
+    import streamlit as st
+    root=Path.home()/'.btc_backtesting'/'geometry_reports'
+    folders=sorted({p.parent for p in root.rglob('*comparison*.csv')},key=lambda p:p.stat().st_mtime,reverse=True) if root.exists() else []
+    if not folders:
+        st.info('No existing comparison reports found.'); return
+    p=st.selectbox('Existing report folder',folders,format_func=lambda p:str(p.relative_to(root)))
+    render(p)

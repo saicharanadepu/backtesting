@@ -549,8 +549,8 @@ def main():
     geometry_only = page == "Step 1 · Data & patterns"
     if geometry_only:
         pattern_names=list(dict.fromkeys(v[0] for v in PA_MODELS.values()))
-        selected_pattern=st.selectbox("Pattern to research",pattern_names,format_func=lambda p:f"{pattern_names.index(p)+1:02d} / 39 · {p}",key="selected_research_pattern")
-        st.caption("Research one pattern at a time. Both directions and all applicable entry methods are evaluated.")
+        selected_pattern=st.selectbox("Pattern to research",["All Patterns"]+pattern_names,format_func=lambda p:p if p=="All Patterns" else f"{pattern_names.index(p)+1:02d} / {len(pattern_names)} · {p}",key="selected_research_pattern")
+        st.caption("All Patterns runs a baseline across detected patterns; individual selection runs the full optimization pipeline. Both directions are evaluated.")
     else:
         selected_pattern=None
     if geometry_only:
@@ -697,7 +697,7 @@ def main():
                 st.session_state.pop("report_bundle",None)
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
-                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
+                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":0 if selected_pattern=="All Patterns" else pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
                 stop_file.unlink(missing_ok=True)
                 st.session_state["geometry_stop_path"]=str(stop_file)
                 st.session_state["geometry_stop_requested"]=False
@@ -738,7 +738,9 @@ def main():
                         bar.progress(min(1.,n/max(1,total)))
                         label.write(f"{tf}: {n:,}/{total:,} candles")
                     found=scan_geometry(frame,progress=geometry_progress)
-                    found=found[(found.detected_at>=start_ts)&(found.pattern==selected_pattern)].reset_index(drop=True)
+                    found=found[found.detected_at>=start_ts].reset_index(drop=True)
+                    if selected_pattern!="All Patterns":
+                        found=found[found.pattern==selected_pattern].reset_index(drop=True)
                     bar.progress(1.)
                     for key in list(st.session_state.keys()):
                         if key.startswith(("geometry_","adaptive_","v13_")) and key not in ("geometry_frames_selector",):
@@ -749,7 +751,11 @@ def main():
                     st.metric("Selected pattern detections",len(found))
                     if not found.empty:
                         report_dir.mkdir(parents=True,exist_ok=True)
-                        run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel,pattern=selected_pattern)
+                        if selected_pattern=="All Patterns":
+                            from all_pattern_baseline import run_baseline
+                            run_baseline(found,frame,start_ts,end_ts,tf,report_dir,check_cancel)
+                        else:
+                            run_pipeline(found,frame,step,start_ts,end_ts,tf,report_dir=report_dir,check_cancel=check_cancel,pattern=selected_pattern)
                         outcomes.append(dict(timeframe=tf,formations=len(found),status="Completed"))
                     else:
                         outcomes.append(dict(timeframe=tf,formations=0,status="No formations"))

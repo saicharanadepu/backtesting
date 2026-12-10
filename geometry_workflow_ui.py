@@ -380,7 +380,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             save("adaptive_v11_"+tag+"_learning_proposals",proposals)
             if not scoped.empty and not audit.empty and "regime" in audit:
                 context=audit.dropna(subset=["regime"]).drop_duplicates(["formation_id","signal_at","side","method"]).rename(columns={"method":"selected_method"})
-                joined=scoped.merge(context[["formation_id","signal_at","side","selected_method","regime"]],on=["formation_id","signal_at","side","selected_method"],how="left")
+                keys=["formation_id","signal_at","side","selected_method"]
+                if "regime" in scoped.columns:
+                    joined=scoped.copy()
+                    joined["regime"]=joined["regime"].fillna("unknown")
+                else:
+                    joined=scoped.merge(context[keys+["regime"]],on=keys,how="left",validate="many_to_one")
+                    joined["regime"]=joined["regime"].fillna("unknown")
                 joined["year"]=pd.to_datetime(joined.signal_at,unit="s",utc=True).dt.year
                 save("adaptive_v11_"+tag+"_regime_year",pd.DataFrame([dict(pattern=name,regime=regime,year=year,**metrics(g)) for (name,regime,year),g in joined.groupby(["pattern","regime","year"],dropna=False)]))
             batch=[]

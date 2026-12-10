@@ -14,12 +14,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     adaptive=path/'adaptive'; adaptive.mkdir(exist_ok=True)
     historical=path/'historical'; historical.mkdir(exist_ok=True)
     st.subheader('Group A — historical frozen candidates')
-    previous=st.session_state.get('v40_candidate_group','All Shortlisted')
-    st.session_state['v40_candidate_group']='All Shortlisted'
-    try:
-        v40_multi.run(frame,found,step,start,end,tf,historical,check_cancel)
-    finally:
-        st.session_state['v40_candidate_group']=previous
+    v40_multi.run(frame,found,step,start,end,tf,historical,check_cancel,candidate_group='All Shortlisted')
     check_cancel()
     st.subheader('Groups B/C — original and adaptive screening')
     v61_multi.run(frame,found,step,start,end,tf,adaptive,check_cancel)

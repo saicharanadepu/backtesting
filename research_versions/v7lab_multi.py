@@ -4,7 +4,7 @@ from research_versions import v7lab_adaptive
 def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     import streamlit as st
     st.caption('Win rate first: fixed structural stop, 0.25 ATR, 2R target, fixed timeframe holding period. Previously examined holdout is not fresh validation.')
-    import json
+    import json,gc
     path=Path(report_dir)
     scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
     scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
@@ -12,6 +12,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     overall=st.progress(0.)
     for stage in range(1,target+1):
         check_cancel()
+        gc.collect()
         st.subheader(f'{tf} | Stage {stage}/6')
         marker=path/f'stage_{stage}_complete.json'
         if not marker.exists():
@@ -24,6 +25,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             tmp.replace(marker)
         else:
             st.caption('Completed stage recovered from checkpoint.')
+        gc.collect()
         overall.progress(stage/target)
     final=path/f'v7lab_stage_{target}_selected.csv'
     if final.exists():

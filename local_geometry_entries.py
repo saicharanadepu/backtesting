@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80, buffer=.25, max_risk=float('inf'), nearest=False):
+def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80, buffer=.25, max_risk=float('inf'), nearest=False, sweep_stop=False):
     t=candles.timestamp.to_numpy()
     o,h,l,c=(candles[x].to_numpy(float) for x in ("open","high","low","close"))
     prev=np.r_[c[:1],c[:-1]]
@@ -27,6 +27,11 @@ def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horiz
                 pivots=[j for j in range(max(start,2),i-1) if series[j]<min(series[j-2:j]) and series[j]<min(series[j+1:j+3])]
                 if pivots: start=pivots[-1]
             stop=float(min(l[start:i+1])-buffer*atr[i] if side==1 else max(h[start:i+1])+buffer*atr[i])
+            if sweep_stop:
+                from sweep_structure_research import confirmed_sweep
+                sweep=confirmed_sweep(h,l,c,atr,i,side)
+                if sweep is not None:
+                    stop=float(sweep["extreme"]-side*buffer*atr[i])
             entry=float(o[i+1]*(1+side*slippage))
             risk=side*(entry-stop)
             if risk<=0 or risk/atr[i]>max_risk: continue

@@ -22,6 +22,8 @@ def run_selected(versions,frame,found,step,start,end,tf,report_dir,check_cancel)
         dest.mkdir(parents=True,exist_ok=True)
         st.subheader(version+' · '+tf)
         module.run(frame,found,step,start,end,tf,dest,check_cancel)
+        from ai_evaluation_summary import render
+        render(dest,version,tf,start,end)
         if version in ('V4.0','V4.1','V4.2','V4.3','V4.4','V4.5'): continue
         files=list(dest.glob('*comparison*.csv'))
         for p in files:

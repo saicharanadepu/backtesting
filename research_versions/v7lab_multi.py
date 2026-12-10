@@ -4,7 +4,31 @@ from research_versions import v7lab_adaptive
 def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     import streamlit as st
     st.caption('Win rate first: fixed structural stop, 0.25 ATR, 2R target, fixed timeframe holding period. Previously examined holdout is not fresh validation.')
-    v7lab_adaptive.run(frame,found,step,start,end,tf,report_dir,check_cancel)
+    import json
+    path=Path(report_dir)
+    scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
+    scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
+    target=int(scope.get('lab_stage',6))
+    overall=st.progress(0.)
+    for stage in range(1,target+1):
+        check_cancel()
+        st.subheader(f'{tf} | Stage {stage}/6')
+        marker=path/f'stage_{stage}_complete.json'
+        if not marker.exists():
+            ok=v7lab_adaptive.run(frame,found,step,start,end,tf,path,check_cancel,stage_override=stage)
+            if not ok:
+                st.warning(f'{tf}: pipeline stopped at stage {stage}; no completion recorded.')
+                return
+            tmp=marker.with_suffix('.tmp')
+            tmp.write_text(json.dumps({'stage':stage,'timeframe':tf,'start':int(start),'end':int(end)}))
+            tmp.replace(marker)
+        else:
+            st.caption('Completed stage recovered from checkpoint.')
+        overall.progress(stage/target)
+    final=path/f'v7lab_stage_{target}_selected.csv'
+    if final.exists():
+        st.dataframe(pd.read_csv(final),hide_index=True)
+        st.download_button('Download pipeline results',final.read_bytes(),f'{tf}_V7_pipeline_results.csv',key='v7pipeline_'+tf)
 def leaderboard(root):
     import streamlit as st
     files=list(Path(root).glob('*/v7lab/v7lab_selected.csv'))

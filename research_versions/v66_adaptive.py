@@ -1,5 +1,5 @@
 """V6.6 bounded staged multi-timeframe research, with frozen final holdout."""
-import hashlib,json
+import hashlib,json,time
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -24,16 +24,29 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     counts=found.pattern.value_counts()
     pd.DataFrame([dict(pattern=p,timeframe=tf,count=int(counts.get(p,0))) for p in universe]).to_csv(path/'v66_coverage_comparison.csv',index=False)
     from research_versions.v61_quality import prepare
-    f,evidence=prepare(frame,found,check_cancel)
+    started=time.monotonic()
+    phase=st.empty(); detail=st.empty(); phase_bar=st.progress(0.)
+    last_update=[0.]
+    def report(label,n,total,force=False):
+        check_cancel()
+        now=time.monotonic()
+        if force or now-last_update[0]>=0.5:
+            phase.write(f'{tf} | {label} | elapsed {now-started:.0f}s')
+            detail.write(f'{n:,} / {total:,}')
+            phase_bar.progress(min(1.,n/max(1,total)))
+            last_update[0]=now
+    report('Pattern quality preparation',0,len(found),True)
+    f,evidence=prepare(frame,found,check_cancel,lambda n,total: report('Pattern quality preparation',n,total))
     if f.empty: st.warning('No eligible formations'); return
     # Bounded prefix replay: detection fields only, not forward outcomes.
     from local_pattern_geometry import scan_geometry
     checks=[]
     sample=found.sort_values('detected_at').iloc[np.unique(np.linspace(0,len(found)-1,min(8,len(found)),dtype=int))]
-    for _,row in sample.iterrows():
+    for audit_index,(_,row) in enumerate(sample.iterrows()):
         check_cancel()
         i=int(frame.timestamp.searchsorted(row.detected_at))
-        replay=scan_geometry(frame.iloc[:i+1],progress=lambda n,total: check_cancel())
+        report(f'Prefix audit {audit_index+1}/{len(sample)}',0,i+1,True)
+        replay=scan_geometry(frame.iloc[:i+1],progress=lambda n,total: report(f'Prefix audit {audit_index+1}/{len(sample)}',n,total))
         match=replay[(replay.pattern==row.pattern)&(replay.detected_at==row.detected_at)]
         match=match[match.swing_indices.map(lambda x:list(x)==list(row.swing_indices))]
         ok=not match.empty and all(np.isclose(float(match.iloc[0][k]),float(row[k]),equal_nan=True) for k in ('boundary_upper','boundary_lower','upper_slope','lower_slope'))
@@ -49,6 +62,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     meta['formation_id']=meta.index
     meta['event_override']=meta.event_override.fillna('')
     names=f.pattern.to_dict(); f['pattern']=f.index.astype(str)
+    report('Preparing candle features',0,len(frame),True)
     o,h,l,c=[frame[k].astype(float) for k in ('open','high','low','close')]
     atr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
     v=frame.volume.astype(float) if 'volume' in frame else pd.Series(np.nan,index=frame.index)
@@ -69,7 +83,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         if key not in cache:
             check_cancel()
             subset=f[f.pattern.map(lambda x:names[int(x)]).eq(p)]
-            q=simulate_entries(frame,subset,buffer=buffer,rr=rr,horizon=(len(frame)+1 if horizon==0 else horizon),nearest=True)
+            q=simulate_entries(frame,subset,buffer=buffer,rr=rr,horizon=(len(frame)+1 if horizon==0 else horizon),nearest=True,progress=lambda n,total: report(f'{p} | trade simulation | ATR {buffer} RR {rr} horizon {horizon}',n,total))
             q['formation_id']=q.pattern.astype(int)
             q=q.merge(meta,on='formation_id',how='left')
             q=q[(q.event_override.eq(''))|((q.event_override.eq('Early'))&q.method.eq('Early'))|((q.event_override.str.startswith('Delayed'))&q.method.eq('Breakout'))].copy()
@@ -81,6 +95,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     fingerprints={}
     def evaluate(p,side,cfg,fold):
         method,rule,buffer,rr,horizon=cfg
+        status.write(f'{tf} | {p} | {"BUY" if side==1 else "SELL"} | {["training","validation","holdout"][fold]} | {method} / {rule} | evaluated {len(rows):,} configurations')
         a,b=cuts[fold:fold+2]
         ident=hashlib.sha256(json.dumps([p,side,cfg,fold,a,b,tf]).encode()).hexdigest()[:24]
         cp=path/'checkpoints'/ident; cp.mkdir(parents=True,exist_ok=True)
@@ -126,7 +141,8 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         check_cancel(); status.write(f'{p} | {"BUY" if side==1 else "SELL"} | {tf}')
         base=[(m,r,.25,2.,primary) for m in ('Early','Breakout','Strong Breakout','Retest','Strong Retest','Delayed 1','Delayed 3') for r in ('none','volume','momentum','aligned','mixed','geometry','quality loose','quality strict','quality momentum')]
         train=[]
-        for cfg in base:
+        for base_index,cfg in enumerate(base):
+            report(f'{p} | baseline configuration',base_index,len(base),True)
             check_cancel(); train.append(evaluate(p,side,cfg,0))
         shortlist=unique([r for r in train if r['closed']>= (3 if tf=='1W' else 10) and r['net_r']>0])[:3]
         tested=set(base)
@@ -155,6 +171,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             best=max(train,key=lambda r:(r['closed'],r['net_r']))
             winners[-1].update(max_closed=best['closed'],observed_net_r=best['net_r'])
         flush(); progress.progress((k+1)/len(groups))
+        report(f'Completed pattern-direction groups',k+1,len(groups),True)
         st.dataframe(pd.DataFrame(winners[-1:]),hide_index=True)
         # Keep at most one pattern's simulation cache in memory.
         if k+1==len(groups) or groups[k+1][0]!=p: cache.clear()

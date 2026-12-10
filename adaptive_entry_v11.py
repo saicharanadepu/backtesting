@@ -100,6 +100,12 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             ledger=groups.get((str(formation_id),method,ts,side))
             quality=quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age)
             quality.update(sweep_confirmed=bool(sweep),structure_shift=bool(swing_break),displacement_volume=bool(displacement and volume_ok),retest_confirmed=bool(retest_ok and family=="retest"))
+            sweep_age=quality["sweep_age"]
+            quality["sweep_to_signal_bars"]=sweep_age
+            quality["sweep_to_entry_bars"]=sweep_age+1 if np.isfinite(sweep_age) else np.nan
+            quality["pre_entry_move_atr"]=side*(o[i+1]-c[i-int(sweep_age)])/atr[i] if np.isfinite(sweep_age) else np.nan
+            quality["entry_gap_atr"]=side*(o[i+1]-c[i])/atr[i]
+            quality["extended_entry"]=bool(quality["pre_entry_move_atr"]>1.5)
             rule=quality_rule.get(family,"none") if isinstance(quality_rule,dict) else quality_rule
             active=quality_family==family or (quality_family=="combined" and family in ("early","breakout","retest"))
             quality_ok=not active or all(quality_pass(quality,x) for x in (rule if isinstance(rule,list) else [rule]))
@@ -125,6 +131,8 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             ledger["selected_method"]=method
             ledger["method"]="Adaptive V11"
             for name,value in quality.items(): ledger[name]=value
+            ledger["regime"]=regime
+            ledger["entry_family"]=family
             ledgers.append(ledger)
             break
     trades=pd.concat(ledgers,ignore_index=True) if ledgers else pd.DataFrame()

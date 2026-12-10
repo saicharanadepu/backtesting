@@ -357,6 +357,42 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             v10_rows.extend(batch)
     save("adaptive_v10_comparison",pd.DataFrame(v10_rows))
 
+    from adaptive_entry_v11 import adaptive_entries as entries_v11
+    from entry_quality_v11 import outcome_features as outcomes_v11,decision as decision_v11
+    v11_hash=hashlib.sha256(b"".join(Path(__file__).with_name(p).read_bytes() for p in ("adaptive_entry_v11.py","entry_quality_v11.py","local_geometry_entries.py","common_pattern_confirmations.py","trade_execution_policy.py"))).hexdigest()
+    v11_rows=[]
+    for direction,mode,lookback,depth,age,bb,nearest,cap in ((1,"structure",30,.1,5,.25,False,float("inf")),(-1,"sweep",20,.05,5,0.,True,4.)):
+        controls={}
+        for family,rule in [(None,"none"),("early","room"),("early","room_unknown"),("breakout","acceleration"),("combined",{"early":"room","breakout":"acceleration"}),("combined",{"early":"room_unknown","breakout":"acceleration"})]:
+            check_cancel()
+            tag=f"{direction}_{family or 'control'}_{len(v11_rows)}"
+            ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
+            save("adaptive_v11_"+tag+"_trades",ledger)
+            save("adaptive_v11_"+tag+"_decisions",audit)
+            scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+            save("adaptive_v11_"+tag+"_outcome_features",outcomes_v11(scoped))
+            evidence,proposals=investigate(frame,scoped,audit,end)
+            save("adaptive_v11_"+tag+"_learning_evidence",evidence)
+            save("adaptive_v11_"+tag+"_learning_proposals",proposals)
+            if not scoped.empty and not audit.empty and "regime" in audit:
+                context=audit.dropna(subset=["regime"]).drop_duplicates(["formation_id","signal_at","side","method"]).rename(columns={"method":"selected_method"})
+                joined=scoped.merge(context[["formation_id","signal_at","side","selected_method","regime"]],on=["formation_id","signal_at","side","selected_method"],how="left")
+                joined["year"]=pd.to_datetime(joined.signal_at,unit="s",utc=True).dt.year
+                save("adaptive_v11_"+tag+"_regime_year",pd.DataFrame([dict(pattern=name,regime=regime,year=year,**metrics(g)) for (name,regime,year),g in joined.groupby(["pattern","regime","year"],dropna=False)]))
+            batch=[]
+            for name in found.pattern.unique():
+                group=scoped if scoped.empty else scoped[scoped.pattern==name]
+                stats=dict(closed=0,wins=0,losses=0,net_r=0.,drawdown_r=0.,profit_factor=0.) if group.empty else metrics(group)
+                if family is None: controls[name]=stats
+                qualification="CONTROL" if family is None else decision_v11(stats,controls[name])
+                closed=stats["closed"]
+                batch.append(dict(pattern=name,method="Adaptive V11",side=direction,quality_family=family or "control",quality_rule=json.dumps(rule,sort_keys=True),policy_hash=v11_hash,qualification=qualification,total_trades=len(group),breakeven=closed-stats["wins"]-stats["losses"],**stats))
+            capture_training(pd.DataFrame(batch),tf,baseline_scope,"ADAPTIVE-ENTRY-V11")
+            v11_rows.extend(batch)
+    save("adaptive_v11_comparison",pd.DataFrame(v11_rows))
+    st.dataframe(pd.DataFrame(v11_rows),use_container_width=True)
+
+
 
 
 

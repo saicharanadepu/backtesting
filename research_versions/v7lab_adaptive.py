@@ -1,5 +1,5 @@
 """V7 Lab bounded staged multi-timeframe research, with frozen final holdout."""
-import hashlib,json,time
+import hashlib,json,time,gc
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -58,11 +58,15 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel,stage_override=Non
         return False
     evidence.to_csv(path/'v7lab_geometry_evidence.csv',index=False)
     evidence.groupby('pattern')[['quality_loose','quality_strict','overlap_online']].agg(['sum','count']).to_csv(path/'v7lab_geometry_audit.csv')
+    del evidence,replay,match,sample
+    gc.collect()
     f=f.reset_index(drop=True)
     meta=f.reindex(columns=['quality_loose','quality_strict','overlap_online','event_override']).copy()
     meta['formation_id']=meta.index
     meta['event_override']=meta.event_override.fillna('')
-    names=f.pattern.to_dict(); f['pattern']=f.index.astype(str)
+    pattern_indices=f.groupby('pattern',sort=False).indices
+    patterns=sorted(pattern_indices)
+    f['pattern']=f.index.astype(str)
     report('Preparing candle features',0,len(frame),True)
     o,h,l,c=[frame[k].astype(float) for k in ('open','high','low','close')]
     atr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
@@ -105,11 +109,10 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel,stage_override=Non
         return pd.DataFrame({'ema':(side*q.ema50_distance>0)&(side*q.ema50_slope>0),'rsi':side*(q.rsi-50)>0,'volume':q.rvol>=1.25,'macd':side*q.macd_hist>0,'structure':q.regime.eq('BULL' if side==1 else 'BEAR'),'adx':(q.adx>=20)&(side*(q.di_plus-q.di_minus)>0),'sweep':q['sweep_buy' if side==1 else 'sweep_sell'].eq(True),'momentum':side*q.momentum>0,'rejection':q['wick_buy' if side==1 else 'wick_sell']>=.4},index=q.index)
     def score(q,side):
         return (15*(side*q.ema50_distance>0).astype(int)+10*(side*q.ema50_slope>0).astype(int)+15*q.regime.eq('BULL' if side==1 else 'BEAR').astype(int)+10*(q.rvol>=1.25).astype(int)+10*(side*(q.rsi-50)>0).astype(int)+10*(side*q.macd_hist>0).astype(int)+10*(side*q.momentum>0).astype(int)+10*(side*q.body>=.5).astype(int)+10*(q.geometry_score>=75).astype(int))
-    rows=[]; winners=[]; diagnostics=[]; cache={}; progress=st.progress(0.); status=st.empty()
+    rows=[]; winners=[]; diagnostics=[]; cache={}; progress=st.progress(0.); status=st.empty(); latest_group=st.empty()
     durations={'1M':(15,60,120),'5M':(60,360,720),'15M':(240,1440,2880),'30M':(480,1440,4320),'1H':(1440,4320,10080),'4H':(4320,10080,30240),'6H':(4320,14400,43200),'12H':(10080,30240,64800),'1D':(20160,43200,129600),'1W':(40320,120960,262080)}
     horizons=sorted(set(max(1,round(x*60/step)) for x in durations[tf]))
     primary=horizons[len(horizons)//2]
-    patterns=sorted(set(names.values()))
     groups=[(p,s) for p in patterns for s in (1,-1)]
     def atomic(p,data):
         tmp=p.with_suffix('.tmp'); tmp.write_text(data,encoding='utf-8'); tmp.replace(p)
@@ -122,14 +125,16 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel,stage_override=Non
         key=(p,buffer,rr,horizon)
         if key not in cache:
             check_cancel()
-            subset=f[f.pattern.map(lambda x:names[int(x)]).eq(p)]
+            cache.clear()
+            gc.collect()
+            subset=f.iloc[pattern_indices[p]]
             q=simulate_entries(frame,subset,buffer=buffer,rr=rr,horizon=(len(frame)+1 if horizon==0 else horizon),nearest=True,progress=lambda n,total: report(f'{p} | trade simulation | ATR {buffer} RR {rr} horizon {horizon}',n,total))
             q['formation_id']=q.pattern.astype(int)
             q=q.merge(meta,on='formation_id',how='left')
             q=q[(q.event_override.eq(''))|((q.event_override.eq('Early'))&q.method.eq('Early'))|((q.event_override.str.startswith('Delayed'))&q.method.eq('Breakout'))].copy()
             q.loc[q.event_override.str.startswith('Delayed'),'method']=q.event_override
             q=q.merge(feat,on='signal_at',how='left',validate='many_to_one')
-            if len(cache)>=3: cache.pop(next(iter(cache)))
+            del subset
             cache[key]=q
         return cache[key]
     fingerprints={}
@@ -321,13 +326,17 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel,stage_override=Non
             ledger.assign(pattern_name=p,configuration_id=seed['configuration_id']).to_csv(path/f"v7lab_trade_audit_{seed['configuration_id']}.csv",index=False)
         flush(); progress.progress((k+1)/len(groups))
         report(f'Completed pattern-direction groups',k+1,len(groups),True)
-        st.dataframe(pd.DataFrame(winners[-1:]),hide_index=True)
+        latest_group.dataframe(pd.DataFrame(winners[-1:]),hide_index=True)
         # Keep at most one pattern's simulation cache in memory.
-        if k+1==len(groups) or groups[k+1][0]!=p: cache.clear()
+        if k+1==len(groups) or groups[k+1][0]!=p:
+            cache.clear()
+            gc.collect()
     for p in universe:
         if p not in patterns:
             for side in ('BUY','SELL'): winners.append(dict(pattern=p,side=side,timeframe=tf,decision='No eligible formations',max_closed=0))
     flush()
+    cache.clear()
+    latest_group.empty()
     st.dataframe(pd.DataFrame(winners),hide_index=True)
     st.download_button('Download V7 Lab selected configurations',pd.DataFrame(winners).to_csv(index=False),'v7lab_selected.csv',key='v7lab_'+tf+'_'+str(stage))
     st.caption('Bounded sequential pilot. 60/20/20 chronological splits, independent positions per split. Final holdout is only genuinely unseen if never previously inspected. Screening is not live approval. No forced profitability.')

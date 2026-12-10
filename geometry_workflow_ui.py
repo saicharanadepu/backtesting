@@ -438,6 +438,10 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     # Execute evidence-generated hypotheses against the selected training champion.
     learned=[]
     retained_details={}
+    from parallel_research import execute
+    workers=max(1,min(4,os.cpu_count() or 1))
+    jobs=[]
+    metadata={}
     for proposal in learning_rows:
         check_cancel()
         direction=proposal["side"]; family=proposal["quality_family"]; rule=proposal["quality_rule"]
@@ -449,7 +453,17 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         if family!="regime":
             existing=rules.get(family,"none")
             rules[family]=list(dict.fromkeys((existing if isinstance(existing,list) else [existing])+[rule]))
-        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules,strict_experiment=not baseline_early or family=="regime",adaptive_regime=family=="regime")
+        job=dict(regime_policy=True,execution_policy=True,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules,strict_experiment=not baseline_early or family=="regime",adaptive_regime=family=="regime")
+        jobs.append(job)
+        metadata[id(job)]=(proposal,rules)
+    parallel_progress=st.progress(0)
+    parallel_status=st.empty()
+    for completed,(job,(ledger,audit)) in enumerate(execute(frame,found,jobs,workers,check_cancel),1):
+        proposal,rules=metadata[id(job)]
+        direction=proposal["side"]; family=proposal["quality_family"]; rule=proposal["quality_rule"]
+        prior_family=proposal["baseline_family"]
+        parallel_progress.progress(completed/max(1,len(jobs)))
+        parallel_status.write(f"Adaptive experiments: {completed}/{len(jobs)} completed · {workers} CPU workers")
         scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
         evidence,proposals=investigate(frame,scoped,audit,end) if not scoped.empty else (pd.DataFrame(),pd.DataFrame())
         tag=f"{direction}_{family}_{rule}"

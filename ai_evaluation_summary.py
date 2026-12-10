@@ -4,7 +4,7 @@ import pandas as pd
 import json
 from datetime import datetime,timezone
 
-def compact(path,version='',tf='',start=None,end=None):
+def compact(path,version='',tf='',start=None,end=None,full=False):
     path=Path(path)
     lines=[f'AI EVALUATION | {version} | {tf} | {path.name}']
     if start is not None and end is not None:
@@ -18,11 +18,11 @@ def compact(path,version='',tf='',start=None,end=None):
         cols=[k for k in ('configuration_id','candidate_id','timeframe','research_group','rule','buffer_atr','role','experiment','geometry_pass_count','anchor_pass_count','trap_count','prefix_count','prefix_pass_count','retest_missing','retest_wins','retest_losses','policy','open_count','timeout_count','avg_holding_hours','max_holding_hours','blocked_count','flat','dimension','sl_count','mfe_pre_exit','mae_pre_exit','median_risk_atr','fee_r','gross_r','post_sl_sample','post_sl_target_pct','sl_before_1r','reach_pct','pre_exit_reach_pct','positive_years','max_win_streak','max_loss_streak','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','holding_hours','max_closed','observed_net_r','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','source','research_status','reason','training_candidates','validation_candidates','validation_passed','best_training_id','best_training_net_r','best_training_closed','best_training_pf','best_validation_id','best_validation_net_r','best_validation_closed','best_validation_pf','decision','count','sum','mean') if k in d]
         if not cols: continue
         n=len(d)
-        if n>50 and 'selected' not in name and 'qualification' not in name:
+        if not full and n>50 and 'selected' not in name and 'qualification' not in name:
             if 'net_r' in d: d=d.sort_values('net_r',ascending=False)
             d=d.head(50)
         lines.append(f'[{p.name}] {len(d)}/{n} rows'+(' (truncated)' if n>len(d) else ''))
-        lines.append(d[cols].round(3).to_csv(index=False).strip())
+        lines.append((d if full else d[cols].round(3)).to_csv(index=False).strip())
     return '\n'.join(lines)
 
 def render(path,version='',tf='',start=None,end=None):
@@ -41,8 +41,43 @@ def existing_reports():
     folders=sorted({p.parent for p in root.rglob('*comparison*.csv')},key=lambda p:p.stat().st_mtime,reverse=True) if root.exists() else []
     if not folders:
         st.info('No existing comparison reports found.'); return
+    runs=sorted(root.glob('runs/*/research_scope.json'),key=lambda p:p.stat().st_mtime,reverse=True)
+    if runs and st.radio('Report scope',['All selected timeframes','Individual report'],horizontal=True)=='All selected timeframes':
+        run=st.selectbox('Research run',[p.parent for p in runs],format_func=lambda p:p.name)
+        render_consolidated(run)
+        return
     p=st.selectbox('Existing report folder',folders,format_func=lambda p:str(p.relative_to(root)))
     render(p)
     if (p/'v62_best_validation.csv').exists() and (p/'research_scope.json').exists():
         from research_versions.v62_multi import leaderboard
         leaderboard(p)
+
+def consolidated(run,version,full=False):
+    run=Path(run)
+    scope=json.loads((run/'research_scope.json').read_text(encoding='utf-8'))
+    frames=scope.get('timeframes',[])
+    lines=['AI EVALUATION | '+version+' | ALL SELECTED TIMEFRAMES',json.dumps(scope)]
+    for tf in frames:
+        p=run/tf/version
+        lines.append('\n=== '+tf+' ===')
+        if not p.is_dir() or not list(p.glob('*comparison*.csv')):
+            lines.append('No report available; execution status unverified')
+            continue
+        lines.append(compact(p,version,tf,full=full))
+    return '\n'.join(lines)
+
+def render_consolidated(run):
+    import streamlit as st
+    scope=json.loads((run/'research_scope.json').read_text(encoding='utf-8'))
+    frames=scope.get('timeframes',[])
+    versions=sorted({p.name for tf in frames for p in (run/tf).glob('v*') if p.is_dir() and list(p.glob('*comparison*.csv'))})
+    if not versions:
+        st.info('No version reports available yet.'); return
+    version=st.selectbox('Research version',versions,index=len(versions)-1,key='combined_version')
+    st.dataframe([dict(timeframe=tf,status='Report available' if list((run/tf/version).glob('*comparison*.csv')) else 'Missing / unverified') for tf in frames],hide_index=True)
+    summary=consolidated(run,version)
+    st.code(summary,language=None)
+    st.download_button('Download all timeframe summary',summary,'AI_Evaluation_All_Timeframes.txt')
+    if st.checkbox('Prepare complete configuration export (all rows)',key='full_config_export'):
+        full=consolidated(run,version,full=True)
+        st.download_button('Download every configuration — all selected timeframes',full,'All_Timeframe_Configurations.txt')

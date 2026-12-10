@@ -56,20 +56,14 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     base.loc[base.exit_at>=end,'status']='CENSORED'
     base.loc[base.status.eq('CENSORED'),'net_r']=np.nan
     base['known_at']=base.signal_at+step
-    ctx=context(frame,step,3600)
-    ctx['previous_structure']=ctx.swing_structure.shift()
-    ctx['previous_event']=ctx.structure_event.shift()
-    base=pd.merge_asof(base.sort_values('known_at'),ctx.add_prefix('h1_').sort_values('h1_available'),left_on='known_at',right_on='h1_available',direction='backward',tolerance=3599)
-    desired=np.where(base.side.eq(1),'BULL','BEAR')
-    aligned=base.h1_swing_structure.eq(desired)
-    sweep=pd.Series(np.where(base.side.eq(1),base['h1_sweep_1'].eq(True),base['h1_sweep_-1'].eq(True)),index=base.index)
-    event=base.h1_recent_event.fillna('NONE')
-    bos=event.eq(pd.Series(np.where(base.side.eq(1),'BULL_BOS','BEAR_BOS'),index=base.index))
-    choch=event.eq(pd.Series(np.where(base.side.eq(1),'BULL_CHOCH','BEAR_CHOCH'),index=base.index))
-    # Pullback proxy: aligned structure with a recent sweep or fresh BOS after mixed structure.
-    pullback=aligned&(sweep|(bos&base.h1_previous_structure.eq('MIXED')))
-    adaptive=(aligned&(bos|sweep))|(choch&sweep)
-    rules={'V3.0 Baseline':pd.Series(True,index=base.index),'V3.3.1 Alignment':aligned,'V3.3.2 Sweep reclaim':sweep,'V3.3.3 BOS':bos,'V3.3.4 CHoCH':choch,'V3.3.5 Pullback proxy':pullback,'V3.3.6 Adaptive':adaptive}
+    ctx=context(frame,step,14400)
+    base=pd.merge_asof(base.sort_values('known_at'),ctx.add_prefix('h4_').sort_values('h4_available'),left_on='known_at',right_on='h4_available',direction='backward',tolerance=14399)
+    structure=base.h4_swing_structure.fillna('UNKNOWN')
+    transition=base.h4_recent_event.isin(['BULL_CHOCH','BEAR_CHOCH'])
+    base['regime']=np.select([transition,structure.eq('BULL'),structure.eq('BEAR'),structure.eq('MIXED')],['TRANSITION','BULLISH','BEARISH','MIXED'],default='UNKNOWN')
+    rules={'V3.0 Baseline':pd.Series(True,index=base.index)}
+    for regime in ('BULLISH','BEARISH','MIXED','TRANSITION','UNKNOWN'):
+        rules['V3.4 '+regime]=base.regime.eq(regime)
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     summaries=[]; details=[]; audits=[]; rejected=[]
     progress=st.progress(0.)
@@ -87,29 +81,31 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             original=base if side=='ALL' else base[base.side==side]
             dups=ordered.loc[dup] if side=='ALL' else ordered.loc[dup&ordered.side.eq(side)]
             summaries.append(dict(version=version,scope='portfolio',side=side,raw_signals=len(original),confirmation_rejections=len(original)-len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
-        for key,g in executed.groupby(['pattern','method','side']):
-            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],**stats(g)))
+        for key,g in executed.groupby(['pattern','method','side','regime']):
+            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],regime=key[3],**stats(g)))
         progress.progress((n+1)/len(rules))
     report=pd.DataFrame(summaries); evidence=pd.concat(details,ignore_index=True)
-    report.to_csv(path/f'v33_comparison_{tf}.csv',index=False)
-    evidence.to_csv(path/f'v33_trade_evidence_{tf}.csv',index=False)
-    pd.concat(audits,ignore_index=True).to_csv(path/f'v33_execution_audit_{tf}.csv',index=False)
-    pd.concat(rejected,ignore_index=True).to_csv(path/f'v33_rejections_{tf}.csv',index=False)
+    report.to_csv(path/f'v34_comparison_{tf}.csv',index=False)
+    evidence.to_csv(path/f'v34_trade_evidence_{tf}.csv',index=False)
+    pd.concat(audits,ignore_index=True).to_csv(path/f'v34_execution_audit_{tf}.csv',index=False)
+    pd.concat(rejected,ignore_index=True).to_csv(path/f'v34_rejections_{tf}.csv',index=False)
     # Persist each completed run separately, with scope and source fingerprints.
     import json
     from datetime import datetime,timezone
     history=Path.home()/'.btc_backtesting'/'master_research_history'
     history.mkdir(parents=True,exist_ok=True)
-    digest=hashlib.sha256(pd.util.hash_pandas_object(frame[['timestamp','open','high','low','close']],index=False).values.tobytes()).hexdigest()
+    digest=hashlib.sha256(pd.util.hash_pandas_object(frame[['timestamp','open','high','low','close','volume']],index=False).values.tobytes()).hexdigest()
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    dest=history/f'V33_{tf}_{start}_{end}_{stamp}'
+    dest=history/f'V34_{tf}_{start}_{end}_{stamp}'
     dest.mkdir()
     report.to_csv(dest/'comparison.csv',index=False)
-    (dest/'scope.json').write_text(json.dumps(dict(version='V3.3',start=int(start),end=int(end),timeframe=tf,dataset_hash=digest,patterns=sorted(set(names.values())),source_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),rules=list(rules),decision='PENDING_REVIEW'),indent=2),encoding='utf-8')
-    st.subheader('V3.3 · isolated 1H structure')
-    st.caption('Confirmed 1H candles only. Original entry, SL and TP. Pullback is a proxy, not a level-retest detector.')
+    (dest/'scope.json').write_text(json.dumps(dict(version='V3.4',start=int(start),end=int(end),timeframe=tf,dataset_hash=digest,patterns=sorted(set(names.values())),source_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),rules=list(rules),decision='PENDING_REVIEW'),indent=2),encoding='utf-8')
+    st.subheader('V3.4 · 4H market context')
+    st.caption('Confirmed 4H candles only. Original entry, SL and TP. MIXED is a structure proxy, not a proven sideways range. Each regime also has its own independent portfolio replay.')
     st.dataframe(report[report.scope.eq('portfolio')],hide_index=True)
     st.dataframe(report[report.scope.eq('executed_pattern')],hide_index=True)
-    st.download_button('Download V3.3 comparison',report.to_csv(index=False),'v33_comparison_15M.csv',key='v33_comparison_'+tf)
-    st.download_button('Download V3.3 trades',evidence.to_csv(index=False),'v33_trade_evidence_15M.csv',key='v33_evidence_'+tf)
+    st.download_button('Download V3.4 comparison',report.to_csv(index=False),'v34_comparison_15M.csv',key='v34_comparison_'+tf)
+    st.download_button('Download V3.4 trades',evidence.to_csv(index=False),'v34_trade_evidence_15M.csv',key='v34_evidence_'+tf)
     st.caption(f'Persistent research summary: {dest}')
+    from candidate_history import record_and_show
+    record_and_show(report, dest, tf, start, end, digest)

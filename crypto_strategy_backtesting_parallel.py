@@ -561,8 +561,10 @@ def main():
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7 Lab'])
-        lab_stage=st.selectbox('V7 Lab: execute through stage',[1,2,3,4,5,6],format_func=lambda n: ['Baseline and audit','Indicator research','Confirmation combinations','Regime and entry','Risk and exits','Chronological validation'][n-1]) if 'V7 Lab' in research_versions else 1
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7 Lab'] if 'V7 Lab' in VERSIONS else [])
+        lab_stage=6
+        if 'V7 Lab' in research_versions:
+            st.caption('Automatic pipeline: all six stages run sequentially for each selected timeframe.')
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''

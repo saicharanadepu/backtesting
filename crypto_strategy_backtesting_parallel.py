@@ -560,7 +560,7 @@ def main():
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V4.0'])
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V6.2'])
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''
@@ -737,7 +737,10 @@ def main():
                 st.caption(f"To stop safely, create an empty file named STOP in {run_root}")
                 def check_cancel():
                     if stop_file.exists():
-                        st.session_state.pop("geometry_stop_path",None)
+                        if "V6.2" in research_versions:
+                    from research_versions.v62_multi import leaderboard
+                    leaderboard(run_root)
+                st.session_state.pop("geometry_stop_path",None)
                         st.warning("Stop requested. Completed timeframes remain saved.")
                         st.stop()
                 context=build_context(run_data)

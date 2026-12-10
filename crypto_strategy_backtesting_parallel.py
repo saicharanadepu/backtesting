@@ -553,16 +553,33 @@ def main():
     geometry_only = page == "Step 1 · Data & patterns"
     if geometry_only:
         pattern_names=list(dict.fromkeys(v[0] for v in PA_MODELS.values()))
-        selected_pattern=st.selectbox("Pattern to research",["All Patterns"]+pattern_names,format_func=lambda p:p if p=="All Patterns" else f"{pattern_names.index(p)+1:02d} / {len(pattern_names)} · {p}",key="selected_research_pattern")
-        st.caption("All Patterns runs a baseline across detected patterns; individual selection runs the full optimization pipeline. Both directions are evaluated.")
-    else:
-        selected_pattern=None
-    if geometry_only:
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V3.5'])
-        legacy_pipeline=st.checkbox('Also run original full optimization pipeline',value=False)
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V4.0'])
+        candidate_only=research_versions==['V4.0']
+        candidate_patterns={}
+        candidate_group=''
+        if 'V4.0' in research_versions:
+            from research_versions.v40_multi import select_candidates
+            candidate_group=st.selectbox('Candidate Group',['Strong Candidates','Promising Candidates','Early Candidates','All Shortlisted'],key='v40_candidate_group')
+            for tf in geometry_frames:
+                selected,blocked=select_candidates(tf,frame_seconds[tf],candidate_group)
+                candidate_patterns[tf]=set(selected.pattern) if not selected.empty else set()
+                st.metric(tf+' executable candidates',len(selected))
+                if not selected.empty:
+                    st.dataframe(selected[['version','pattern','method','side','closed','win_pct','net_r','qualification']],hide_index=True)
+                if not blocked.empty:
+                    st.warning(f'{tf}: {len(blocked)} candidates blocked by source verification.')
+            if candidate_only and not any(candidate_patterns.values()):
+                st.warning('No executable candidates in this group. No all-pattern fallback.')
+                return
+        if candidate_only:
+            selected_pattern='All Patterns'
+            st.caption('Pattern scope: '+candidate_group+' only. Individual and combined replay.')
+        else:
+            selected_pattern=st.selectbox("Pattern to research",["All Patterns"]+pattern_names,format_func=lambda p:p if p=="All Patterns" else f"{pattern_names.index(p)+1:02d} / {len(pattern_names)} · {p}",key="selected_research_pattern")
+        legacy_pipeline=False if candidate_only else st.checkbox('Also run original full optimization pipeline',value=False)
         if not research_versions and not legacy_pipeline:
             st.warning('Select at least one research version or original pipeline.')
             return
@@ -700,7 +717,7 @@ def main():
                         for chunk in iter(lambda:handle.read(1024*1024),b""):
                             h.update(chunk)
                     return h.hexdigest()
-                digest.update(("single-pattern-v2:"+str(selected_pattern)+str(research_versions)+str(legacy_pipeline)).encode())
+                digest.update(("single-pattern-v2:"+str(selected_pattern)+str(research_versions)+str(legacy_pipeline)+candidate_group+repr({k:sorted(v) for k,v in candidate_patterns.items()})).encode())
                 for source in sorted((Path(__file__).resolve().parent/"research_versions").glob("*.py")):
                     digest.update(source.name.encode()); digest.update(source.read_bytes())
                 identity=digest.hexdigest()
@@ -751,6 +768,8 @@ def main():
                         label.write(f"{tf}: {n:,}/{total:,} candles")
                     found=scan_geometry(frame,progress=geometry_progress)
                     found=found[found.detected_at>=start_ts].reset_index(drop=True)
+                    if candidate_only:
+                        found=found[found.pattern.isin(candidate_patterns.get(tf,set()))].reset_index(drop=True)
                     if selected_pattern!="All Patterns":
                         found=found[found.pattern==selected_pattern].reset_index(drop=True)
                     bar.progress(1.)

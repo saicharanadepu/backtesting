@@ -751,6 +751,8 @@ def main():
                     st.metric("Selected pattern detections",len(found))
                     if not found.empty:
                         report_dir.mkdir(parents=True,exist_ok=True)
+                        from mtf_entry_research import run as run_mtf_confirmation
+                        run_mtf_confirmation(frame,found,step,start_ts,end_ts,tf,report_dir,check_cancel)
                         if selected_pattern=="All Patterns":
                             from all_pattern_baseline import run_baseline
                             run_baseline(found,frame,start_ts,end_ts,tf,report_dir,check_cancel)

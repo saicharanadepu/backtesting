@@ -96,8 +96,9 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
             checks.update(base_ok=base_ok,regime_allowed=allowed,legacy_filter_pass=passed,method_gate_pass=gate_ok,rejection_strength=rejection,experiment=experiment)
             ledger=groups.get((str(formation_id),method,ts,side))
             quality=quality_features(i,side,h,l,c,atr,confirmations,swing,ledger,age)
+            quality.update(sweep_confirmed=bool(sweep),structure_shift=bool(swing_break),displacement_volume=bool(displacement and volume_ok),retest_confirmed=bool(retest_ok and family=="retest"))
             rule=quality_rule.get(family,"none") if isinstance(quality_rule,dict) else quality_rule
-            active=quality_family==family or (quality_family=="combined" and family in ("early","breakout"))
+            active=quality_family==family or (quality_family=="combined" and family in ("early","breakout","retest"))
             quality_ok=not active or quality_pass(quality,rule)
             if active and family=="early":
                 accepted=base_ok and early_ok and regime!="unknown"
@@ -108,7 +109,11 @@ def adaptive_entries(frame,found,rvol_min=1.2,body_min=.5,momentum_min=.25,regim
                 accepted=False
                 reason="No executable candidate: structure or risk constraint"
             decisions.append(dict(formation_id=formation_id,regime=regime,pattern=f["pattern"],signal_at=ts,side=side,method=method,rvol=rv,body=body,momentum=momentum,accepted=accepted,reason=reason if passed else "V5 filter rejected: "+filter_mode,filter_mode=filter_mode,gate=gate,**checks))
-            if not accepted: continue
+            if not accepted:
+                if ledger is not None and not ledger.empty:
+                    hypothetical=ledger.iloc[0]
+                    decisions[-1].update(shadow_net_r=hypothetical.get("net_r"),shadow_status=hypothetical.get("status"),shadow_entry=hypothetical.get("entry"),shadow_sl=hypothetical.get("sl"),shadow_tp=hypothetical.get("tp"),shadow_exit_at=hypothetical.get("exit_at"))
+                continue
             ledger=groups.get((str(formation_id),method,ts,side))
             if ledger is None or ledger.empty: continue
             ledger=ledger.copy()

@@ -7,21 +7,19 @@ from local_geometry_entries import simulate_entries,swing_structure_context
 from research_versions.v39_multi import stats
 from trade_execution_policy import enforce
 
-def run(frame,found,step,start,end,tf,report_dir,check_cancel):
+def run(frame,found,step,start,end,tf,report_dir,check_cancel,stage_override=None):
     import streamlit as st
-    if tf != '1D':
-        st.warning('V7 Lab is restricted to daily candles'); return
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     frame=frame[frame.timestamp+step<=end].reset_index(drop=True)
     # Chronological 60/20/20; last segment never used for selection.
     cuts=[int(start+(end-start)*p) for p in (0,.6,.8,1)]
     cuts[-1]=int(end)
     if len(frame)<100 or cuts[1]-start<100*step:
-        st.warning('Insufficient candle history for staged research'); return
+        st.warning('Insufficient candle history for staged research'); return False
     from local_price_action import MODELS
     scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
     scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
-    stage=int(scope.get('lab_stage',1))
+    stage=int(stage_override or scope.get('lab_stage',6))
     requested=scope.get('pattern','All Patterns')
     universe=list(dict.fromkeys(v[0] for v in MODELS.values())) if requested=='All Patterns' else [requested]
     counts=found.pattern.value_counts()
@@ -40,7 +38,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             last_update[0]=now
     report('Pattern quality preparation',0,len(found),True)
     f,evidence=prepare(frame,found,check_cancel,lambda n,total: report('Pattern quality preparation',n,total))
-    if f.empty: st.warning('No eligible formations'); return
+    if f.empty: st.warning('No eligible formations'); return False
     # Bounded prefix replay: detection fields only, not forward outcomes.
     from local_pattern_geometry import scan_geometry
     checks=[]
@@ -57,7 +55,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     pd.DataFrame(checks).to_csv(path/'v7lab_prefix_audit.csv',index=False)
     if not all(x['prefix_match'] for x in checks):
         st.error('Prefix audit mismatch; optimization blocked.')
-        return
+        return False
     evidence.to_csv(path/'v7lab_geometry_evidence.csv',index=False)
     evidence.groupby('pattern')[['quality_loose','quality_strict','overlap_online']].agg(['sum','count']).to_csv(path/'v7lab_geometry_audit.csv')
     f=f.reset_index(drop=True)
@@ -116,7 +114,8 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     def atomic(p,data):
         tmp=p.with_suffix('.tmp'); tmp.write_text(data,encoding='utf-8'); tmp.replace(p)
     def flush():
-        atomic(path/f'v7lab_stage_{stage}_comparison.csv',pd.DataFrame(rows).to_csv(index=False))
+        atomic(path/f'v7lab_stage_{stage}_comparison.csv',pd.DataFrame(rows).drop_duplicates('configuration_id').to_csv(index=False))
+        atomic(path/f'v7lab_stage_{stage}_selected.csv',pd.DataFrame(winners).to_csv(index=False))
         atomic(path/'v7lab_comparison.csv',pd.DataFrame(rows).to_csv(index=False))
         atomic(path/'v7lab_selected.csv',pd.DataFrame(winners).to_csv(index=False))
     def raw_for(p,buffer,rr,horizon):
@@ -258,9 +257,22 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         atomic(path/'v7lab_learning_comparison.csv',pd.DataFrame(diagnostics).to_csv(index=False))
         from itertools import combinations
         if stage>=3:
-            combos=['and:'+ '+'.join(pair) for pair in combinations(('ema','rsi','volume','macd','structure','adx','sweep','momentum','rejection'),2)]
-            combos+=['or:'+x[4:] for x in combos]+['nof:'+str(n) for n in (2,3,4,5,6)]
+            mapping={'ema50':'ema','ema200':'ema','rsi rising':'rsi','rsi momentum':'rsi','macd aligned':'macd','volume':'volume','aligned':'structure','adx trend':'adx','momentum':'momentum'}
             for seed in unique([r for r in train if r['rule']=='none' and r['closed']>0])[:3]:
+                ledger=pd.read_csv(path/'checkpoints'/seed['configuration_id']/'trades.csv')
+                evidence_scores=[]
+                for name in ('ema','rsi','volume','macd','structure','adx','sweep','momentum','rejection'):
+                    mask=ledger['confirm_'+name].eq(True)
+                    closed=ledger.outcome.isin(['WIN','LOSS','FLAT'])
+                    n=int((mask&closed).sum())
+                    wins=int((mask&ledger.outcome.eq('WIN')).sum())
+                    losses=int((mask&ledger.outcome.eq('LOSS')).sum())
+                    # Shrink small samples toward the baseline, not a perfect win rate.
+                    prior=seed['wins']/max(1,seed['closed'])
+                    evidence_scores.append(((wins+5*prior)/(n+5),n,name))
+                preferred=[x[2] for x in sorted(evidence_scores,reverse=True)[:5]]
+                pairs=['+'.join(pair) for pair in combinations(preferred,2)]
+                combos=['and:'+x for x in pairs]+['or:'+x for x in pairs]+['nof:'+str(n) for n in (2,3,4,5,6)]
                 for rule in combos:
                     check_cancel(); train.append(evaluate(p,side,(seed['method'],rule,.25,2.,primary),0))
         if stage>=4:
@@ -317,5 +329,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             for side in ('BUY','SELL'): winners.append(dict(pattern=p,side=side,timeframe=tf,decision='No eligible formations',max_closed=0))
     flush()
     st.dataframe(pd.DataFrame(winners),hide_index=True)
-    st.download_button('Download V7 Lab selected configurations',pd.DataFrame(winners).to_csv(index=False),'v7lab_selected.csv',key='v7lab_'+tf)
+    st.download_button('Download V7 Lab selected configurations',pd.DataFrame(winners).to_csv(index=False),'v7lab_selected.csv',key='v7lab_'+tf+'_'+str(stage))
     st.caption('Bounded sequential pilot. 60/20/20 chronological splits, independent positions per split. Final holdout is only genuinely unseen if never previously inspected. Screening is not live approval. No forced profitability.')
+
+    return True

@@ -438,8 +438,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     learning_rows=[]
     for side in (1,-1):
         key=selected[side]
-        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3","sweep_confirmed","structure_shift","displacement_volume","retest_confirmed","room","sweep_quality","adaptive_regime"]):
-            for family in (("retest",) if rule=="retest_confirmed" else ("breakout",) if rule in ("structure_shift","displacement_volume") else ("regime",) if rule=="adaptive_regime" else ("early","breakout","retest")):
+        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3","sweep_confirmed","structure_shift","displacement_volume","retest_confirmed","room","sweep_quality","adaptive_regime","pivot_sweep_stop"]):
+            for family in (("early",) if rule=="pivot_sweep_stop" else ("retest",) if rule=="retest_confirmed" else ("breakout",) if rule in ("structure_shift","displacement_volume") else ("regime",) if rule=="adaptive_regime" else ("early","breakout","retest")):
                 learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,baseline_family=key[1],baseline_rule=key[2],status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
 
@@ -458,10 +458,10 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         prior_family=proposal["baseline_family"]
         rules=dict(prior_rule) if isinstance(prior_rule,dict) else ({prior_family:prior_rule} if prior_family!="control" else {})
         baseline_early="early" in rules
-        if family!="regime":
+        if family!="regime" and rule!="pivot_sweep_stop":
             existing=rules.get(family,"none")
             rules[family]=list(dict.fromkeys((existing if isinstance(existing,list) else [existing])+[rule]))
-        job=dict(regime_policy=True,execution_policy=True,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules,strict_experiment=not baseline_early or family=="regime",adaptive_regime=family=="regime")
+        job=dict(regime_policy=True,execution_policy=True,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules,strict_experiment=not baseline_early or family=="regime",adaptive_regime=family=="regime",sweep_structure=rule=="pivot_sweep_stop")
         jobs.append(job)
         metadata[id(job)]=(proposal,rules)
     parallel_progress=st.progress(0)

@@ -368,7 +368,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         for family,rule in [(None,"none"),("early","room"),("early","room_unknown"),("breakout","acceleration"),("combined",{"early":"room","breakout":"acceleration"}),("combined",{"early":"room_unknown","breakout":"acceleration"})]:
             check_cancel()
             tag=f"{direction}_{family or 'control'}_{len(v11_rows)}"
-            ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
+            prior_rule=json.loads(proposal["baseline_rule"])
+        prior_family=proposal["baseline_family"]
+        rules=dict(prior_rule) if isinstance(prior_rule,dict) else ({prior_family:prior_rule} if prior_family!="control" else {})
+        if family in rules and rules[family]!=rule:
+            continue  # Do not silently replace an existing champion filter.
+        rules[family]=rule
+        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules)
             save("adaptive_v11_"+tag+"_trades",ledger)
             save("adaptive_v11_"+tag+"_decisions",audit)
             scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
@@ -429,13 +435,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     st.dataframe(combined_df,use_container_width=True)
     learning_rows=[]
     for side in (1,-1):
-        key=(side,"control",json.dumps("none"))
+        key=selected[side]
         for rule in proposals_from_failures(v11_evidence[key]):
             for family in ("early","breakout","retest"):
-                learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,status="PROPOSED_NOT_TESTED"))
+                learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,baseline_family=key[1],baseline_rule=key[2],status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
 
-    # Execute evidence-generated hypotheses against the same fixed control.
+    # Execute evidence-generated hypotheses against the selected training champion.
     learned=[]
     for proposal in learning_rows:
         check_cancel()
@@ -449,16 +455,24 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         save("adaptive_v13_"+tag+"_decisions",audit)
         save("adaptive_v13_"+tag+"_failure_evidence",evidence)
         flag="wide_stop" if rule=="risk" else "weak_followthrough"
-        base_evidence=v11_evidence[(direction,"control",json.dumps("none"))]
+        base_key=(direction,prior_family,proposal["baseline_rule"])
+        base_evidence=v11_evidence[base_key]
+        base_ledger=v11_ledgers[base_key]
         for name in found.pattern.unique():
             group=scoped if scoped.empty else scoped[scoped.pattern==name]
             stats=dict(closed=0,wins=0,losses=0,net_r=0.,drawdown_r=0.,profit_factor=0.) if group.empty else metrics(group)
-            base=next(x for x in v11_rows if x["pattern"]==name and x["side"]==direction and x["quality_family"]=="control")
+            base=next(x for x in v11_rows if x["pattern"]==name and x["side"]==direction and x["quality_family"]==prior_family and x["quality_rule"]==proposal["baseline_rule"])
             def failure_count(e):
                 if e.empty or flag not in e or "pattern" not in e: return 0
                 return int(e.loc[e.pattern==name,flag].eq(True).sum())
             before,after=failure_count(base_evidence),failure_count(evidence)
-            learned.append(dict(pattern=name,side=direction,quality_family=family,quality_rule=rule,target_failure=flag,failures_before=before,failures_after=after,baseline_losses=base["losses"],baseline_closed=base["closed"],baseline_net_r=base["net_r"],delta_net_r=stats["net_r"]-base["net_r"],qualification=decision_v11(stats,base),**stats))
+            original=base_ledger if base_ledger.empty else base_ledger[base_ledger.pattern==name]
+            def identities(g,winning):
+                if g.empty: return set()
+                return set(zip(g.loc[g.net_r.gt(0) if winning else g.net_r.lt(0),"signal_at"],g.loc[g.net_r.gt(0) if winning else g.net_r.lt(0),"side"]))
+            old_w=identities(original,True); old_l=identities(original,False)
+            new_w=identities(group,True); new_l=identities(group,False)
+            learned.append(dict(pattern=name,side=direction,quality_family=family,quality_rule=rule,baseline_family=prior_family,baseline_rule=proposal["baseline_rule"],candidate_rules=json.dumps(rules,sort_keys=True),winning_signals_retained=len(old_w&new_w),winning_signals_lost=len(old_w-new_w),losing_signals_removed=len(old_l-new_l),target_failure=flag,failures_before=before,failures_after=after,baseline_losses=base["losses"],baseline_closed=base["closed"],baseline_net_r=base["net_r"],delta_net_r=stats["net_r"]-base["net_r"],qualification=decision_v11(stats,base),**stats))
     learned_df=pd.DataFrame(learned)
     save("adaptive_v13_learning_results",learned_df)
     st.subheader("Evidence-generated experiments — before and after")

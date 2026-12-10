@@ -596,6 +596,12 @@ def main():
     else:
         geometry_frames=[entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=True) if geometry_only else False
+    recovery_folder=""
+    recovery_confirm=False
+    if geometry_only and geometry_resume:
+        with st.expander("Recover interrupted V7 Lab run after code update"):
+            recovery_folder=st.text_input("Previous run folder name (not full path)",value="")
+            recovery_confirm=st.checkbox("I confirm the same candle archive, dates, pattern, versions and timeframes; only memory/recovery code changed.",value=False)
     if geometry_only:
         def request_geometry_stop():
             active=st.session_state.get("geometry_stop_path")
@@ -718,6 +724,7 @@ def main():
                 checkpoint_root=Path.home()/".btc_backtesting"/"geometry_checkpoints"
                 checkpoint_root.mkdir(parents=True,exist_ok=True)
                 digest=hashlib.sha256(pd.util.hash_pandas_object(run_data,index=False).values.tobytes())
+                data_identity=digest.hexdigest()
                 for source in sorted(Path(__file__).resolve().parent.glob("*.py")):
                     digest.update(source.name.encode())
                     digest.update(source.read_bytes())
@@ -732,11 +739,29 @@ def main():
                     digest.update(source.name.encode()); digest.update(source.read_bytes())
                 identity=digest.hexdigest()
                 run_root=Path.home()/".btc_backtesting"/"geometry_reports"/"runs"/f"{identity}_{start_ts}_{end_ts}"
+                if recovery_folder.strip():
+                    if not recovery_confirm or research_versions!=["V7 Lab"] or legacy_pipeline or candidate_only:
+                        raise ValueError("Recovery requires explicit confirmation and V7 Lab only, without legacy or candidate-only mode.")
+                    name=recovery_folder.strip()
+                    if Path(name).name!=name or not name.endswith(f"_{start_ts}_{end_ts}"):
+                        raise ValueError("Previous run folder name or date range does not match.")
+                    previous=run_root.parent/name
+                    old_scope=json.loads((previous/"research_scope.json").read_text(encoding="utf-8"))
+                    expected={"pattern":selected_pattern,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date),"lab_stage":6}
+                    if any(old_scope.get(k)!=v for k,v in expected.items()):
+                        raise ValueError("Previous research scope differs; recovery blocked.")
+                    if old_scope.get("data_identity") and old_scope["data_identity"]!=data_identity:
+                        raise ValueError("Historical candle fingerprint differs; recovery blocked.")
+                    if not old_scope.get("data_identity"):
+                        st.warning("Legacy run has no independent candle fingerprint. Recovery relies on your confirmation of identical data and compatible code.")
+                    run_root=previous
+                    identity=name.rsplit("_",2)[0]
+                    st.success("Recovering previous run: "+name)
                 st.session_state["geometry_export_run"]=str(run_root)
                 st.session_state.pop("report_bundle",None)
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
-                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":0 if selected_pattern=="All Patterns" else pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"lab_stage":lab_stage,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
+                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":0 if selected_pattern=="All Patterns" else pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"lab_stage":lab_stage,"data_identity":data_identity,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
                 stop_file.unlink(missing_ok=True)
                 st.session_state["geometry_stop_path"]=str(stop_file)
                 st.session_state["geometry_stop_requested"]=False

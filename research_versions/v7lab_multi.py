@@ -8,15 +8,20 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     path=Path(report_dir)
     scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
     scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
-    target=int(scope.get('lab_stage',6))
+    target=16
     overall=st.progress(0.)
     for stage in range(1,target+1):
         check_cancel()
         gc.collect()
-        st.subheader(f'{tf} | Stage {stage}/6')
+        st.subheader(f'{tf} | Stage {stage}/16')
         marker=path/f'stage_{stage}_complete.json'
         if not marker.exists():
-            ok=v7lab_adaptive.run(frame,found,step,start,end,tf,path,check_cancel,stage_override=stage)
+            if stage<=6:
+                ok=v7lab_adaptive.run(frame,found,step,start,end,tf,path,check_cancel,stage_override=stage)
+            else:
+                from research_versions import v7lab_extended
+                st.caption(v7lab_extended.LABELS[stage])
+                ok=v7lab_extended.run(stage,frame,found,step,start,end,tf,path,check_cancel)
             if not ok:
                 st.warning(f'{tf}: pipeline stopped at stage {stage}; no completion recorded.')
                 return
@@ -27,7 +32,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             st.caption('Completed stage recovered from checkpoint.')
         gc.collect()
         overall.progress(stage/target)
-    final=path/f'v7lab_stage_{target}_selected.csv'
+    final=path/'v7lab_stage_6_selected.csv'
     if final.exists():
         st.dataframe(pd.read_csv(final),hide_index=True)
         st.download_button('Download pipeline results',final.read_bytes(),f'{tf}_V7_pipeline_results.csv',key='v7pipeline_'+tf)

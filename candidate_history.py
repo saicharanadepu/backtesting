@@ -81,7 +81,10 @@ def render():
     cols[1].metric('Positive observations',int((d.net_r>0).sum()))
     cols[2].metric('Shortlisted',int(d.Candidate.sum()))
     cols[3].metric('Validated',0)
-    overview,individual,export=st.tabs(['Version overview','Individual pattern','Research export'])
+    overview,individual,notes,export=st.tabs(['Version overview','Individual pattern','Implementation notes','Research export'])
+    with notes:
+        from version_implementation_notes import render as render_notes
+        render_notes()
     def readable(g):
         cols=['version','pattern','method','Direction','Timeframe','Market','closed','wins','losses','win_pct','net_r','profit_factor','expectancy_r','qualification','Period']
         names={'version':'Experiment','pattern':'Pattern','method':'Entry','closed':'Trades','wins':'Wins','losses':'Losses','win_pct':'Win %','net_r':'Net R','profit_factor':'PF','expectancy_r':'R / trade','qualification':'Status'}
@@ -127,6 +130,8 @@ def render():
             z.writestr('all_observations.csv',raw.to_csv(index=False))
             z.writestr('candidate_shortlist.csv',candidates.to_csv(index=False))
             z.writestr('version_summary.csv',summary.to_csv(index=False))
+            from version_implementation_notes import NOTES
+            z.writestr('version_implementation_notes.csv',pd.DataFrame(NOTES,columns=['Version','Research','Implementation','Purpose / limitations']).to_csv(index=False))
             for p in HISTORY.glob('*/scope.json'):
                 z.write(p,'scopes/'+p.parent.name+'.json')
         st.download_button('Download consolidated research ZIP',buf.getvalue(),'BTC_candidate_review.zip',mime='application/zip')

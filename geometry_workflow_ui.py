@@ -408,7 +408,9 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         selected={}
         for side in (1,-1):
             candidates=[r for r in v11_rows if r["pattern"]==name and r["side"]==side]
-            best=max(candidates,key=lambda r:r["net_r"])
+            control=next(r for r in candidates if r["quality_family"]=="control")
+            qualified=[r for r in candidates if r["closed"]>=100 and r["net_r"]>max(0,control["net_r"]) and r["win_pct"]>=control["win_pct"] and r["profit_factor"]>=max(1.,control["profit_factor"]) and r["drawdown_r"]<=control["drawdown_r"]]
+            best=max(qualified,key=lambda r:(r["net_r"],r["win_pct"])) if qualified else control
             selected[side]=(side,best["quality_family"],best["quality_rule"])
         for label,keys in (("control",{s:(s,"control",json.dumps("none")) for s in (1,-1)}),("training_best",selected)):
             check_cancel()
@@ -505,7 +507,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             new_w=identities(group,True); new_l=identities(group,False)
             rank=(float(stats["net_r"]),-float(stats.get("drawdown_r",0)),int(stats["closed"]))
             slot=(name,direction)
-            if slot not in retained_details or rank>retained_details[slot][0]:
+            if stats["closed"]>0 and (slot not in retained_details or rank>retained_details[slot][0]):
                 retained_details[slot]=(rank,tag,{k:(v[v.pattern==name].copy() if "pattern" in v else v.copy()) for k,v in detail.items()})
             learned.append(dict(pattern=name,side=direction,quality_family=family,quality_rule=rule,baseline_family=prior_family,baseline_rule=proposal["baseline_rule"],candidate_rules=json.dumps(rules,sort_keys=True),winning_signals_retained=len(old_w&new_w),winning_signals_lost=len(old_w-new_w),losing_signals_removed=len(old_l-new_l),target_failure=flag,failures_before=before,failures_after=after,baseline_losses=base["losses"],baseline_closed=base["closed"],baseline_net_r=base["net_r"],delta_net_r=stats["net_r"]-base["net_r"],qualification=decision_v11(stats,base),**stats))
     for (name,direction),(rank,tag,detail) in retained_details.items():

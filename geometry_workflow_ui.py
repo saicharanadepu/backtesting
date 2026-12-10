@@ -430,7 +430,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     learning_rows=[]
     for side in (1,-1):
         key=selected[side]
-        for rule in proposals_from_failures(v11_evidence[key]):
+        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3"]):
             for family in ("early","breakout","retest"):
                 learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,baseline_family=key[1],baseline_rule=key[2],status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
@@ -454,7 +454,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         save("adaptive_v13_"+tag+"_trades",ledger)
         save("adaptive_v13_"+tag+"_decisions",audit)
         save("adaptive_v13_"+tag+"_failure_evidence",evidence)
-        flag="wide_stop" if rule=="risk" else "weak_followthrough"
+        flag="wide_stop" if rule=="risk" else "weak_followthrough" if rule in ("acceleration","impulse","momentum3") else "entry_quality"
         base_key=(direction,prior_family,proposal["baseline_rule"])
         base_evidence=v11_evidence[base_key]
         base_ledger=v11_ledgers[base_key]

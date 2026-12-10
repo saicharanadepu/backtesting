@@ -2,13 +2,14 @@
 import numpy as np
 import pandas as pd
 
-def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80, buffer=.25, max_risk=float('inf'), nearest=False, sweep_stop=False):
+def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horizon=80, buffer=.25, max_risk=float('inf'), nearest=False, sweep_stop=False,progress=None):
     t=candles.timestamp.to_numpy()
     o,h,l,c=(candles[x].to_numpy(float) for x in ("open","high","low","close"))
     prev=np.r_[c[:1],c[:-1]]
     atr=pd.Series(np.maximum(h-l,np.maximum(abs(h-prev),abs(l-prev)))).rolling(14).mean().to_numpy()
     rows=[]
-    for f in formations.to_dict("records"):
+    for index,f in enumerate(formations.to_dict("records")):
+        if progress and index%25==0: progress(index,len(formations))
         events=[("Early",f["detected_at"],f["side"]),("Breakout",f["breakout_at"],f["breakout_side"]),
                 ("Strong Breakout",f["breakout_at"] if f["breakout_strength"]=="strong" else None,f["breakout_side"]),
                 ("Retest",f["retest_at"],f["breakout_side"]),("Strong Retest",f["strong_retest_at"],f["breakout_side"])]
@@ -41,6 +42,7 @@ def simulate_entries(candles, formations, fee=.001, slippage=.0005, rr=2., horiz
             status="TIMEOUT" if end-i-1==horizon else "CENSORED"
             exit_index=end-1; raw_exit=c[exit_index]
             for j in range(i+1,end):
+                if progress and (j-i)%10000==0: progress(index,len(formations))
                 hit_stop=l[j]<=stop if side==1 else h[j]>=stop
                 hit_target=h[j]>=target if side==1 else l[j]<=target
                 if hit_stop:

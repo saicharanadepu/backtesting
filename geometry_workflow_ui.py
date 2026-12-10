@@ -416,6 +416,14 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
             save("adaptive_v12_combined_"+tag+"_overlap",overlap)
             combined_rows.append(dict(pattern=name,selection=label,buy_configuration=str(keys[1]),sell_configuration=str(keys[-1]),**stats))
     combined_df=pd.DataFrame(combined_rows)
+    combined_df["scope_id"]=hashlib.sha256(json.dumps(dict(baseline_scope,timeframe=tf),sort_keys=True,default=str).encode()).hexdigest()
+    combined_df["timeframe"]=tf
+    combined_df["test_start"]=start
+    combined_df["test_end"]=end
+    from combined_best_history import record
+    best_comparison=record(combined_df)
+    save("adaptive_combined_best_history_comparison",best_comparison)
+
     save("adaptive_v12_combined_comparison",combined_df)
     st.subheader("Combined BUY + SELL — one active position")
     st.dataframe(combined_df,use_container_width=True)

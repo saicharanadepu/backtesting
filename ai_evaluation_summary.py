@@ -11,11 +11,11 @@ def compact(path,version='',tf='',start=None,end=None):
         lines.append('UTC scope: '+datetime.fromtimestamp(start,timezone.utc).isoformat()+' to '+datetime.fromtimestamp(end,timezone.utc).isoformat()+' (exclusive)')
     for p in sorted(path.glob('*.csv')):
         name=p.stem.lower()
-        if not any(k in name for k in ('comparison','yearly','exit_diagnostics','portfolio','selected','best','individual','candidates')) or any(k in name for k in ('trades','audit','evidence')): continue
+        if not any(k in name for k in ('comparison','regime_diagnostics','target_diagnostics','yearly','exit_diagnostics','portfolio','selected','best','individual','candidates')) or any(k in name for k in ('trades','audit','evidence')): continue
         try: d=pd.read_csv(p)
         except (pd.errors.EmptyDataError,UnicodeError): continue
         if d.empty: continue
-        cols=[k for k in ('role','experiment','positive_years','max_win_streak','max_loss_streak','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
+        cols=[k for k in ('role','experiment','dimension','sl_count','mfe_pre_exit','mae_pre_exit','median_risk_atr','fee_r','gross_r','post_sl_sample','post_sl_target_pct','sl_before_1r','reach_pct','pre_exit_reach_pct','positive_years','max_win_streak','max_loss_streak','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
         if not cols: continue
         n=len(d)
         if n>50:

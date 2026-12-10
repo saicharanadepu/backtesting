@@ -368,13 +368,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         for family,rule in [(None,"none"),("early","room"),("early","room_unknown"),("breakout","acceleration"),("combined",{"early":"room","breakout":"acceleration"}),("combined",{"early":"room_unknown","breakout":"acceleration"})]:
             check_cancel()
             tag=f"{direction}_{family or 'control'}_{len(v11_rows)}"
-            prior_rule=json.loads(proposal["baseline_rule"])
-        prior_family=proposal["baseline_family"]
-        rules=dict(prior_rule) if isinstance(prior_rule,dict) else ({prior_family:prior_rule} if prior_family!="control" else {})
-        if family in rules and rules[family]!=rule:
-            continue  # Do not silently replace an existing champion filter.
-        rules[family]=rule
-        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules)
+            ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
             save("adaptive_v11_"+tag+"_trades",ledger)
             save("adaptive_v11_"+tag+"_decisions",audit)
             scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
@@ -447,7 +441,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         check_cancel()
         direction=proposal["side"]; family=proposal["quality_family"]; rule=proposal["quality_rule"]
         mode,lookback,depth,age,bb,nearest,cap=("structure",30,.1,5,.25,False,float("inf")) if direction==1 else ("sweep",20,.05,5,0.,True,4.)
-        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
+        prior_rule=json.loads(proposal["baseline_rule"])
+        prior_family=proposal["baseline_family"]
+        rules=dict(prior_rule) if isinstance(prior_rule,dict) else ({prior_family:prior_rule} if prior_family!="control" else {})
+        if family in rules and rules[family]!=rule:
+            continue  # Do not silently replace an existing champion filter.
+        rules[family]=rule
+        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules)
         scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
         evidence,proposals=investigate(frame,scoped,audit,end)
         tag=f"{direction}_{family}_{rule}"

@@ -15,11 +15,16 @@ def compact(path,version='',tf='',start=None,end=None,full=False):
         try: d=pd.read_csv(p)
         except (pd.errors.EmptyDataError,UnicodeError): continue
         if d.empty: continue
-        cols=[k for k in ('configuration_id','candidate_id','timeframe','research_group','rule','buffer_atr','role','experiment','geometry_pass_count','anchor_pass_count','trap_count','prefix_count','prefix_pass_count','retest_missing','retest_wins','retest_losses','policy','open_count','timeout_count','avg_holding_hours','max_holding_hours','blocked_count','flat','dimension','sl_count','mfe_pre_exit','mae_pre_exit','median_risk_atr','fee_r','gross_r','post_sl_sample','post_sl_target_pct','sl_before_1r','reach_pct','pre_exit_reach_pct','positive_years','max_win_streak','max_loss_streak','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','holding_hours','max_closed','observed_net_r','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','source','research_status','reason','training_candidates','validation_candidates','validation_passed','best_training_id','best_training_net_r','best_training_closed','best_training_pf','best_validation_id','best_validation_net_r','best_validation_closed','best_validation_pf','decision','count','sum','mean') if k in d]
+        cols=[k for k in ('configuration_id','candidate_id','timeframe','research_group','rule','buffer_atr','role','experiment','geometry_pass_count','anchor_pass_count','trap_count','prefix_count','prefix_pass_count','retest_missing','retest_wins','retest_losses','policy','open_count','timeout_count','avg_holding_hours','max_holding_hours','blocked_count','flat','dimension','sl_count','mfe_pre_exit','mae_pre_exit','median_risk_atr','fee_r','gross_r','post_sl_sample','post_sl_target_pct','sl_before_1r','reach_pct','pre_exit_reach_pct','positive_years','max_win_streak','max_loss_streak','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','holding_hours','max_closed','observed_net_r','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','source','research_status','reason','training_candidates','validation_candidates','validation_passed','trade_signature','equivalent_to','baseline_training_win_rate','best_training_win_rate','best_validation_win_rate','best_training_id','best_training_net_r','best_training_closed','best_training_pf','best_validation_id','best_validation_net_r','best_validation_closed','best_validation_pf','decision','count','sum','mean') if k in d]
         if not cols: continue
         n=len(d)
         if not full and n>50 and 'selected' not in name and 'qualification' not in name:
-            if 'net_r' in d: d=d.sort_values('net_r',ascending=False)
+            if path.name.startswith('v67') and {'wins','closed'}.issubset(d.columns):
+                nobs=d.closed.clip(lower=1)
+                rate=d.wins/nobs
+                z=1.96
+                d=d.assign(win_confidence=(rate+z*z/(2*nobs)-z*((rate*(1-rate)/nobs+z*z/(4*nobs*nobs))**.5))/(1+z*z/nobs)).sort_values(['win_confidence','closed'],ascending=False)
+            elif 'net_r' in d: d=d.sort_values('net_r',ascending=False)
             d=d.head(50)
         lines.append(f'[{p.name}] {len(d)}/{n} rows'+(' (truncated)' if n>len(d) else ''))
         lines.append((d if full else d[cols].round(3)).to_csv(index=False).strip())

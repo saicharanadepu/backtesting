@@ -437,6 +437,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
 
     # Execute evidence-generated hypotheses against the selected training champion.
     learned=[]
+    retained_details={}
     for proposal in learning_rows:
         check_cancel()
         direction=proposal["side"]; family=proposal["quality_family"]; rule=proposal["quality_rule"]
@@ -452,19 +453,18 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
         evidence,proposals=investigate(frame,scoped,audit,end) if not scoped.empty else (pd.DataFrame(),pd.DataFrame())
         tag=f"{direction}_{family}_{rule}"
-        save("adaptive_v13_"+tag+"_trades",ledger)
-        save("adaptive_v13_"+tag+"_decisions",audit)
+        detail={"trades":scoped,"failure_evidence":evidence}
         if "shadow_net_r" in audit:
             shadow=audit[audit.shadow_net_r.notna() & audit.shadow_exit_at.lt(end) & audit.signal_at.ge(start) & audit.shadow_status.ne("CENSORED")].copy()
             shadow=shadow.drop_duplicates(["pattern","side","signal_at","shadow_entry","shadow_sl","shadow_tp"])
-            save("adaptive_missed_"+tag+"_signals",shadow)
+            detail["missed_signals"]=shadow
             summary=[]
             for name,g in shadow.groupby("pattern"):
                 w=g.shadow_net_r.gt(0); l=g.shadow_net_r.lt(0)
                 summary.append(dict(pattern=name,side=direction,family=family,rule=rule,rejected_signals=len(g),hypothetical_winners=int(w.sum()),hypothetical_losers=int(l.sum()),missed_positive_r=float(g.loc[w,"shadow_net_r"].sum()),avoided_negative_r=float(-g.loc[l,"shadow_net_r"].sum())))
             save("adaptive_missed_"+tag+"_summary",pd.DataFrame(summary))
             if summary: st.dataframe(pd.DataFrame(summary),hide_index=True)
-        save("adaptive_v13_"+tag+"_failure_evidence",evidence)
+        # Keep detailed evidence only for the leading candidate per pattern and side.
         flag="wide_stop" if rule=="risk" else "weak_followthrough" if rule in ("acceleration","impulse","momentum3") else "entry_quality"
         base_key=(direction,prior_family,proposal["baseline_rule"])
         base_evidence=v11_evidence[base_key]
@@ -483,7 +483,15 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                 return set(zip(g.loc[g.net_r.gt(0) if winning else g.net_r.lt(0),"signal_at"],g.loc[g.net_r.gt(0) if winning else g.net_r.lt(0),"side"]))
             old_w=identities(original,True); old_l=identities(original,False)
             new_w=identities(group,True); new_l=identities(group,False)
+            rank=(float(stats["net_r"]),-float(stats.get("drawdown_r",0)),int(stats["closed"]))
+            slot=(name,direction)
+            if slot not in retained_details or rank>retained_details[slot][0]:
+                retained_details[slot]=(rank,tag,{k:(v[v.pattern==name].copy() if "pattern" in v else v.copy()) for k,v in detail.items()})
             learned.append(dict(pattern=name,side=direction,quality_family=family,quality_rule=rule,baseline_family=prior_family,baseline_rule=proposal["baseline_rule"],candidate_rules=json.dumps(rules,sort_keys=True),winning_signals_retained=len(old_w&new_w),winning_signals_lost=len(old_w-new_w),losing_signals_removed=len(old_l-new_l),target_failure=flag,failures_before=before,failures_after=after,baseline_losses=base["losses"],baseline_closed=base["closed"],baseline_net_r=base["net_r"],delta_net_r=stats["net_r"]-base["net_r"],qualification=decision_v11(stats,base),**stats))
+    for (name,direction),(rank,tag,detail) in retained_details.items():
+        prefix="adaptive_best_"+hashlib.sha256(str(name).encode()).hexdigest()[:12]+"_"+tag
+        for kind,data in detail.items():
+            save(prefix+"_"+kind,data)
     learned_df=pd.DataFrame(learned)
     save("adaptive_v13_learning_results",learned_df)
     st.subheader("Evidence-generated experiments — before and after")

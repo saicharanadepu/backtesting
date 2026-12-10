@@ -48,47 +48,50 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     indexed=found.reset_index(drop=True).copy()
     names=indexed.pattern.to_dict()
     indexed['pattern']=indexed.index.astype(str)
-    base=simulate_entries(frame,indexed)
-    if base.empty: return
-    base['formation_id']=base.pattern.astype(int)
-    base['pattern']=base.formation_id.map(names)
-    base=base[(base.signal_at>=start)&(base.entry_at<end)].copy()
-    base.loc[base.exit_at>=end,'status']='CENSORED'
-    base.loc[base.status.eq('CENSORED'),'net_r']=np.nan
-    base['known_at']=base.signal_at+step
-    ctx=context(frame,step,14400)
-    base=pd.merge_asof(base.sort_values('known_at'),ctx.add_prefix('h4_').sort_values('h4_available'),left_on='known_at',right_on='h4_available',direction='backward',tolerance=14399)
-    structure=base.h4_swing_structure.fillna('UNKNOWN')
-    transition=base.h4_recent_event.isin(['BULL_CHOCH','BEAR_CHOCH'])
-    base['regime']=np.select([transition,structure.eq('BULL'),structure.eq('BEAR'),structure.eq('MIXED')],['TRANSITION','BULLISH','BEARISH','MIXED'],default='UNKNOWN')
-    rules={'V3.0 Baseline':pd.Series(True,index=base.index)}
-    for regime in ('BULLISH','BEARISH','MIXED','TRANSITION','UNKNOWN'):
-        rules['V3.4 '+regime]=base.regime.eq(regime)
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     summaries=[]; details=[]; audits=[]; rejected=[]
     progress=st.progress(0.)
-    for n,(version,mask) in enumerate(rules.items()):
+    baseline_keys=None
+    for n,(version,buffer) in enumerate([('V3.0 Baseline',.25),('V3.5 Buffer 0.1 ATR',.1)]):
         check_cancel()
-        ordered=base.loc[mask].sort_values(['entry_at','signal_at','formation_id','method'],kind='stable')
+        base=simulate_entries(frame,indexed,buffer=buffer)
+        base['formation_id']=base.pattern.astype(int)
+        base['pattern']=base.formation_id.map(names)
+        base=base[(base.signal_at>=start)&(base.entry_at<end)].copy()
+        base.loc[base.exit_at>=end,'status']='CENSORED'
+        base.loc[base.status.eq('CENSORED'),'net_r']=np.nan
+        keys=['formation_id','method','side','signal_at']
+        if baseline_keys is None: baseline_keys=base[keys].drop_duplicates()
+        missing=baseline_keys.merge(base[keys].drop_duplicates(),on=keys,how='left',indicator=True)
+        rejected.append(missing[missing._merge.eq('left_only')].drop(columns='_merge').assign(version=version,reason='no_valid_entry_with_buffer'))
+        ordered=base.sort_values(['entry_at','signal_at','formation_id','method'],kind='stable')
         dup=ordered.duplicated(['entry_at','side'])
         executed,audit=enforce(ordered.loc[~dup])
-        executed['version']=version; audit['version']=version
+        executed['version']=version; executed['buffer_atr']=buffer; audit['version']=version
         details.append(executed); audits.append(audit)
-        rejected.append(base.loc[~mask,['formation_id','pattern','method','side','signal_at']].assign(version=version,reason='rule_not_confirmed'))
         for side in ('ALL',1,-1):
             g=executed if side=='ALL' else executed[executed.side==side]
             raw=ordered if side=='ALL' else ordered[ordered.side==side]
-            original=base if side=='ALL' else base[base.side==side]
             dups=ordered.loc[dup] if side=='ALL' else ordered.loc[dup&ordered.side.eq(side)]
-            summaries.append(dict(version=version,scope='portfolio',side=side,raw_signals=len(original),confirmation_rejections=len(original)-len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
-        for key,g in executed.groupby(['pattern','method','side','regime']):
-            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],regime=key[3],**stats(g)))
-        progress.progress((n+1)/len(rules))
+            summaries.append(dict(version=version,scope='portfolio',side=side,buffer_atr=buffer,raw_signals=len(raw),duplicate_signals=len(dups),execution_rejections=len(raw)-len(dups)-len(g),**stats(g)))
+        for key,g in executed.groupby(['pattern','method','side']):
+            summaries.append(dict(version=version,scope='executed_pattern',pattern=key[0],method=key[1],side=key[2],buffer_atr=buffer,**stats(g)))
+        progress.progress((n+1)/2)
     report=pd.DataFrame(summaries); evidence=pd.concat(details,ignore_index=True)
-    report.to_csv(path/f'v34_comparison_{tf}.csv',index=False)
-    evidence.to_csv(path/f'v34_trade_evidence_{tf}.csv',index=False)
-    pd.concat(audits,ignore_index=True).to_csv(path/f'v34_execution_audit_{tf}.csv',index=False)
-    pd.concat(rejected,ignore_index=True).to_csv(path/f'v34_rejections_{tf}.csv',index=False)
+    t=frame.timestamp.to_numpy(); h=frame.high.to_numpy(); l=frame.low.to_numpy()
+    mfe=[]; mae=[]; post=[]
+    for n,row in enumerate(evidence.itertuples()):
+        if n%500==0: check_cancel()
+        i=np.searchsorted(t,row.entry_at); k=np.searchsorted(t,row.exit_at); risk=abs(row.entry-row.sl)
+        mfe.append(max(0,max(h[i:k])-row.entry if row.side==1 else row.entry-min(l[i:k]))/risk if k>i and risk>0 else np.nan)
+        mae.append(max(0,row.entry-min(l[i:k]) if row.side==1 else max(h[i:k])-row.entry)/risk if k>i and risk>0 else np.nan)
+        z=min(len(t),k+51)
+        post.append(bool((h[k+1:z]>=row.tp).any() if row.side==1 else (l[k+1:z]<=row.tp).any()) if row.status=='SL' and z>k+1 else None)
+    evidence['mfe_r_before_exit_bar']=mfe; evidence['mae_r_before_exit_bar']=mae; evidence['target_hit_within_50_bars_after_sl']=post
+    report.to_csv(path/f'v35_comparison_{tf}.csv',index=False)
+    evidence.to_csv(path/f'v35_trade_evidence_{tf}.csv',index=False)
+    pd.concat(audits,ignore_index=True).to_csv(path/f'v35_execution_audit_{tf}.csv',index=False)
+    pd.concat(rejected,ignore_index=True).to_csv(path/f'v35_rejections_{tf}.csv',index=False)
     # Persist each completed run separately, with scope and source fingerprints.
     import json
     from datetime import datetime,timezone
@@ -96,16 +99,16 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     history.mkdir(parents=True,exist_ok=True)
     digest=hashlib.sha256(pd.util.hash_pandas_object(frame[['timestamp','open','high','low','close','volume']],index=False).values.tobytes()).hexdigest()
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    dest=history/f'V34_{tf}_{start}_{end}_{stamp}'
+    dest=history/f'V35_{tf}_{start}_{end}_{stamp}'
     dest.mkdir()
     report.to_csv(dest/'comparison.csv',index=False)
-    (dest/'scope.json').write_text(json.dumps(dict(version='V3.4',start=int(start),end=int(end),timeframe=tf,dataset_hash=digest,patterns=sorted(set(names.values())),source_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),rules=list(rules),decision='PENDING_REVIEW'),indent=2),encoding='utf-8')
-    st.subheader('V3.4 · 4H market context')
-    st.caption('Confirmed 4H candles only. Original entry, SL and TP. MIXED is a structure proxy, not a proven sideways range. Each regime also has its own independent portfolio replay.')
+    (dest/'scope.json').write_text(json.dumps(dict(version='V3.5',start=int(start),end=int(end),timeframe=tf,dataset_hash=digest,patterns=sorted(set(names.values())),source_hash=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),rules=['V3.0 Baseline','V3.5 Buffer 0.1 ATR'],decision='PENDING_REVIEW'),indent=2),encoding='utf-8')
+    st.subheader('V3.5 · structural stop buffer')
+    st.caption('Original structural anchor and entry; buffer 0.25 versus 0.1 ATR; 2R target recalculated.')
     st.dataframe(report[report.scope.eq('portfolio')],hide_index=True)
     st.dataframe(report[report.scope.eq('executed_pattern')],hide_index=True)
-    st.download_button('Download V3.4 comparison',report.to_csv(index=False),'v34_comparison_15M.csv',key='v34_comparison_'+tf)
-    st.download_button('Download V3.4 trades',evidence.to_csv(index=False),'v34_trade_evidence_15M.csv',key='v34_evidence_'+tf)
+    st.download_button('Download V3.5 comparison',report.to_csv(index=False),'v35_comparison_15M.csv',key='v35_comparison_'+tf)
+    st.download_button('Download V3.5 trades',evidence.to_csv(index=False),'v35_trade_evidence_15M.csv',key='v35_evidence_'+tf)
     st.caption(f'Persistent research summary: {dest}')
     from candidate_history import record_and_show
     record_and_show(report, dest, tf, start, end, digest)

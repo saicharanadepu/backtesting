@@ -1,0 +1,106 @@
+"""V6.0 bounded staged multi-timeframe research, with frozen final holdout."""
+import hashlib,json
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from local_geometry_entries import simulate_entries,swing_structure_context
+from research_versions.v39_multi import stats
+from trade_execution_policy import enforce
+
+def run(frame,found,step,start,end,tf,report_dir,check_cancel):
+    import streamlit as st
+    path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
+    frame=frame[frame.timestamp+step<=end].reset_index(drop=True)
+    # Chronological 60/20/20; last segment never used for selection.
+    cuts=[int(start+(end-start)*p) for p in (0,.6,.8,1)]
+    cuts[-1]=int(end)
+    if len(frame)<100 or cuts[1]-start<100*step:
+        st.warning('Insufficient candle history for staged research'); return
+    f=found.reset_index(drop=True).copy()
+    names=f.pattern.to_dict(); f['pattern']=f.index.astype(str)
+    o,h,l,c=[frame[k].astype(float) for k in ('open','high','low','close')]
+    atr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+    v=frame.volume.astype(float) if 'volume' in frame else pd.Series(np.nan,index=frame.index)
+    feat=pd.DataFrame({'signal_at':frame.timestamp,'rvol':v/v.shift().rolling(20).median().replace(0,np.nan),'momentum':(c-c.shift(3))/atr,'body':(c-o)/atr,'regime':swing_structure_context(frame).swing_structure.to_numpy()})
+    rows=[]; winners=[]; cache={}; progress=st.progress(0.); status=st.empty()
+    patterns=sorted(set(names.values()))
+    groups=[(p,s) for p in patterns for s in (1,-1)]
+    def atomic(p,data):
+        tmp=p.with_suffix('.tmp'); tmp.write_text(data,encoding='utf-8'); tmp.replace(p)
+    def flush():
+        atomic(path/'v60_comparison.csv',pd.DataFrame(rows).to_csv(index=False))
+        atomic(path/'v60_selected.csv',pd.DataFrame(winners).to_csv(index=False))
+    def raw_for(p,buffer,rr,horizon):
+        key=(p,buffer,rr,horizon)
+        if key not in cache:
+            check_cancel()
+            subset=f[f.pattern.map(lambda x:names[int(x)]).eq(p)]
+            q=simulate_entries(frame,subset,buffer=buffer,rr=rr,horizon=horizon,nearest=True)
+            q['formation_id']=q.pattern.astype(int)
+            q=q.merge(feat,on='signal_at',how='left',validate='many_to_one')
+            cache[key]=q
+        return cache[key]
+    def evaluate(p,side,cfg,fold):
+        method,rule,buffer,rr,horizon=cfg
+        a,b=cuts[fold:fold+2]
+        ident=hashlib.sha256(json.dumps([p,side,cfg,fold,a,b,tf]).encode()).hexdigest()[:24]
+        cp=path/'checkpoints'/ident; cp.mkdir(parents=True,exist_ok=True)
+        saved=cp/'summary.json'
+        if saved.exists() and (cp/'trades.csv').exists():
+            row=json.loads(saved.read_text()); rows.append(row); return row
+        q=raw_for(p,buffer,rr,horizon)
+        q=q[(q.side==side)&q.method.eq(method)&(q.signal_at>=a)&(q.entry_at>=a)&(q.entry_at<b)].copy()
+        if rule=='volume': q=q[q.rvol.ge(1.5)]
+        elif rule=='momentum': q=q[(side*q.momentum>=.5)&(side*q.body>=.7)]
+        elif rule=='aligned': q=q[q.regime.eq('BULL' if side==1 else 'BEAR')]
+        elif rule=='mixed': q=q[q.regime.eq('MIXED')]
+        elif rule=='geometry': q=q[q.geometry_score.ge(75)]
+        # Boundary-crossing trades are unresolved, not forced wins/losses.
+        q.loc[q.exit_at+step>b,'status']='CENSORED'
+        q.loc[q.status.eq('CENSORED'),'net_r']=np.nan
+        q=q.sort_values(['entry_at','signal_at','formation_id']).drop_duplicates(['entry_at','side'])
+        e,_=enforce(q)
+        e['outcome']=np.select([e.status.eq('CENSORED'),e.net_r.gt(0),e.net_r.lt(0)],['OPEN','WIN','LOSS'],default='FLAT')
+        m=stats(e)
+        row=dict(configuration_id=ident,pattern=p,side='BUY' if side==1 else 'SELL',timeframe=tf,method=method,rule=rule,buffer_atr=buffer,rr=rr,horizon=horizon,stage=['training','validation','holdout'][fold],start=a,end=b,eligible=len(q),open_count=int(e.status.eq('CENSORED').sum()),**m)
+        atomic(cp/'trades.csv',e.to_csv(index=False))
+        atomic(saved,json.dumps(row,default=lambda x:x.item() if hasattr(x,'item') else str(x)))
+        rows.append(row); return row
+    def rank(row):
+        return (row['net_r']/max(1,row['closed']),row['net_r'],-row['drawdown_r'])
+    def viable(row,n):
+        return row['closed']>=n and row['net_r']>0 and row['profit_factor']>=1.2
+    def cfg_of(r): return (r['method'],r['rule'],r['buffer_atr'],r['rr'],r['horizon'])
+    for k,(p,side) in enumerate(groups):
+        check_cancel(); status.write(f'{p} | {"BUY" if side==1 else "SELL"} | {tf}')
+        base=[(m,r,.25,2.,80) for m in ('Early','Breakout','Strong Breakout','Retest','Strong Retest') for r in ('none','volume','momentum','aligned','mixed','geometry')]
+        train=[]
+        for cfg in base:
+            check_cancel(); train.append(evaluate(p,side,cfg,0))
+        shortlist=sorted([r for r in train if viable(r,20)],key=rank,reverse=True)[:3]
+        tested=set(base)
+        for parent in shortlist:
+            m,r,_,_,_=cfg_of(parent)
+            for b,rr,horizon in ((.1,2.,80),(.5,2.,80),(.25,1.5,80),(.25,3.,80),(.25,2.,40),(.25,2.,160)):
+                cfg=(m,r,b,rr,horizon)
+                if cfg not in tested:
+                    check_cancel(); train.append(evaluate(p,side,cfg,0)); tested.add(cfg)
+        candidates=sorted([r for r in train if viable(r,20)],key=rank,reverse=True)[:3]
+        valid=[]
+        for r in candidates:
+            check_cancel(); valid.append(evaluate(p,side,cfg_of(r),1))
+        qualified=[r for r in valid if viable(r,20)]
+        if qualified:
+            chosen=max(qualified,key=rank)
+            final=evaluate(p,side,cfg_of(chosen),2)
+            state='Validated screen' if viable(final,50) and final['profit_factor']>=1.5 else 'Insufficient sample' if final['closed']<50 else 'Rejected holdout'
+            winners.append(dict(final,decision=state))
+        else:
+            winners.append(dict(pattern=p,side='BUY' if side==1 else 'SELL',timeframe=tf,decision='Insufficient sample' if max(r['closed'] for r in train)<20 else 'Rejected screening'))
+        flush(); progress.progress((k+1)/len(groups))
+        st.dataframe(pd.DataFrame(winners[-1:]),hide_index=True)
+        # Keep at most one pattern's simulation cache in memory.
+        if k+1==len(groups) or groups[k+1][0]!=p: cache.clear()
+    st.dataframe(pd.DataFrame(winners),hide_index=True)
+    st.download_button('Download V6.0 selected configurations',pd.DataFrame(winners).to_csv(index=False),'v60_selected.csv',key='v60_'+tf)
+    st.caption('Bounded sequential pilot. 60/20/20 chronological splits, independent positions per split. Final holdout is only genuinely unseen if never previously inspected. Screening is not live approval. No forced profitability.')

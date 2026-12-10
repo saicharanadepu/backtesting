@@ -17,7 +17,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     if len(frame)<100 or cuts[1]-start<100*step:
         st.warning('Insufficient candle history for staged research'); return
     from local_price_action import MODELS
-    scope_file=path.parent.parent.parent.parent/'research_scope.json'
+    scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
     scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
     requested=scope.get('pattern','All Patterns')
     universe=list(dict.fromkeys(v[0] for v in MODELS.values())) if requested=='All Patterns' else [requested]

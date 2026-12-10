@@ -15,7 +15,7 @@ def compact(path,version='',tf='',start=None,end=None):
         try: d=pd.read_csv(p)
         except (pd.errors.EmptyDataError,UnicodeError): continue
         if d.empty: continue
-        cols=[k for k in ('experiment','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
+        cols=[k for k in ('role','experiment','stage','pareto','years','worst','recovery','version','control','pattern','method','side','regime','year','status','nearest','max_risk_atr','horizon','rr','eligible','closed','wins','losses','win_pct','win_rate','net_r','profit_factor','drawdown_r','mean_r','expectancy','delta_net_r','decision','count','sum','mean') if k in d]
         if not cols: continue
         n=len(d)
         if n>50:

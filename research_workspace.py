@@ -89,6 +89,16 @@ def overview():
                     a,b=st.columns(2)
                     a.metric("Net R",f'{row["net_r"]:.2f}')
                     b.metric("Drawdown R",f'{row.get("drawdown_r",0):.2f}')
+            risk=st.number_input("Fixed simulated risk per trade ($)",min_value=1.0,value=100.0,step=10.0,key="rw_risk_dollars")
+            capital=st.number_input("Starting capital ($)",min_value=1.0,value=10000.0,step=100.0,key="rw_starting_capital")
+            money=[]
+            for label,row in (("Control",old),("Current candidate",new)):
+                net=float(row.net_r)*risk
+                money.append({"Configuration":label,"Net P&L ($)":round(net,2),"Return (%)":round(100*net/capital,2),"Drawdown ($)":round(float(row.get("drawdown_r",0))*risk,2),"Profit factor":row.get("profit_factor")})
+            st.dataframe(pd.DataFrame(money),hide_index=True,use_container_width=True)
+            st.caption("Fixed dollar risk simulation; not compounded or actual account P&L.")
+            if int(new.closed)<100 or float(new.get("profit_factor",0))<1.2:
+                st.warning("Research candidate only: fewer than 100 closed trades or profit factor below 1.20.")
             delta=float(new.net_r-old.net_r)
             st.metric("Net R change",f"{delta:+.2f}R")
             st.write("**Improved in training**" if delta>1e-9 else "**Deteriorated in training**" if delta< -1e-9 else "**Unchanged**")

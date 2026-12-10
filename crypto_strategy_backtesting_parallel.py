@@ -737,10 +737,7 @@ def main():
                 st.caption(f"To stop safely, create an empty file named STOP in {run_root}")
                 def check_cancel():
                     if stop_file.exists():
-                        if "V6.2" in research_versions:
-                    from research_versions.v62_multi import leaderboard
-                    leaderboard(run_root)
-                st.session_state.pop("geometry_stop_path",None)
+                        st.session_state.pop("geometry_stop_path",None)
                         st.warning("Stop requested. Completed timeframes remain saved.")
                         st.stop()
                 context=build_context(run_data)
@@ -812,6 +809,9 @@ def main():
                     del frame,found
                     gc.collect()
                     overall.progress((idx+1)/len(geometry_frames))
+                if "V6.2" in research_versions:
+                    from research_versions.v62_multi import leaderboard
+                    leaderboard(run_root)
                 st.session_state.pop("geometry_stop_path",None)
                 st.session_state["latest_timeframe_outcomes"]=outcomes
                 st.session_state["open_latest_results"]=True

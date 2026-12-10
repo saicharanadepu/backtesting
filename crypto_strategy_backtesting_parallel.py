@@ -762,7 +762,7 @@ def main():
                         overall.progress((idx+1)/len(geometry_frames))
                         continue
                     step=FRAMES[tf]
-                    frame=context.pop(tf)
+                    frame=run_data if tf=='1M' and tf not in context else context.pop(tf)
                     frame=frame[frame.timestamp+step<=end_ts].reset_index(drop=True)
                     bar=st.progress(0)
                     label=st.empty()

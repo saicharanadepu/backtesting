@@ -561,7 +561,8 @@ def main():
         from research_preferences import research_timeframes
         geometry_frames=research_timeframes()
         from research_version_runner import VERSIONS
-        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7.0'])
+        research_versions=st.multiselect('Research versions',list(VERSIONS),default=['V7 Lab'])
+        lab_stage=st.selectbox('V7 Lab: execute through stage',[1,2,3,4,5,6],format_func=lambda n: ['Baseline and audit','Indicator research','Confirmation combinations','Regime and entry','Risk and exits','Chronological validation'][n-1]) if 'V7 Lab' in research_versions else 1
         candidate_only=research_versions==['V4.0']
         candidate_patterns={}
         candidate_group=''
@@ -733,7 +734,7 @@ def main():
                 st.session_state.pop("report_bundle",None)
                 stop_file=run_root/"STOP"
                 run_root.mkdir(parents=True,exist_ok=True)
-                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":0 if selected_pattern=="All Patterns" else pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
+                (run_root/"research_scope.json").write_text(json.dumps({"pattern":selected_pattern,"number":0 if selected_pattern=="All Patterns" else pattern_names.index(selected_pattern)+1,"timeframes":geometry_frames,"lab_stage":lab_stage,"start":str(start_date),"end":str(end_date)}),encoding="utf-8")
                 stop_file.unlink(missing_ok=True)
                 st.session_state["geometry_stop_path"]=str(stop_file)
                 st.session_state["geometry_stop_requested"]=False

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 import streamlit as st
 
-OPTIONS=["1M","5M","15M","30M","1H","4H","1D"]
+OPTIONS=["1M","5M","15M","30M","1H","4H","6H","12H","1D","1W"]
 KEY="geometry_frames_selector"
 PATH=Path.home()/".btc_backtesting"/"research_timeframes.json"
 

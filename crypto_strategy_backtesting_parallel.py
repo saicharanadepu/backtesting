@@ -553,7 +553,11 @@ def main():
         st.caption("Research one pattern at a time. Both directions and all applicable entry methods are evaluated.")
     else:
         selected_pattern=None
-    geometry_frames = st.multiselect("Research timeframes",["1M","5M","15M","30M","1H","4H","1D"],default=["1M","5M","15M","30M","1H","4H","1D"],key="geometry_frames_selector") if geometry_only else [entry_tf]
+    if geometry_only:
+        from research_preferences import research_timeframes
+        geometry_frames=research_timeframes()
+    else:
+        geometry_frames=[entry_tf]
     geometry_resume=st.checkbox("Resume: skip completed timeframes",value=False) if geometry_only else False
     if geometry_only:
         def request_geometry_stop():

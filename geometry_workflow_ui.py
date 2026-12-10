@@ -430,8 +430,8 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     learning_rows=[]
     for side in (1,-1):
         key=selected[side]
-        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3","sweep_confirmed","structure_shift","displacement_volume","retest_confirmed","room"]):
-            for family in ("early","breakout","retest"):
+        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3","sweep_confirmed","structure_shift","displacement_volume","retest_confirmed","room","sweep_quality","adaptive_regime"]):
+            for family in (("retest",) if rule=="retest_confirmed" else ("breakout",) if rule in ("structure_shift","displacement_volume") else ("regime",) if rule=="adaptive_regime" else ("early","breakout","retest")):
                 learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,baseline_family=key[1],baseline_rule=key[2],status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
 
@@ -444,12 +444,13 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         prior_rule=json.loads(proposal["baseline_rule"])
         prior_family=proposal["baseline_family"]
         rules=dict(prior_rule) if isinstance(prior_rule,dict) else ({prior_family:prior_rule} if prior_family!="control" else {})
-        if family in rules and rules[family]!=rule:
-            continue  # Do not silently replace an existing champion filter.
-        rules[family]=rule
-        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules)
+        baseline_early="early" in rules
+        if family!="regime":
+            existing=rules.get(family,"none")
+            rules[family]=list(dict.fromkeys((existing if isinstance(existing,list) else [existing])+[rule]))
+        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family="combined",quality_rule=rules,strict_experiment=not baseline_early or family=="regime",adaptive_regime=family=="regime")
         scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
-        evidence,proposals=investigate(frame,scoped,audit,end)
+        evidence,proposals=investigate(frame,scoped,audit,end) if not scoped.empty else (pd.DataFrame(),pd.DataFrame())
         tag=f"{direction}_{family}_{rule}"
         save("adaptive_v13_"+tag+"_trades",ledger)
         save("adaptive_v13_"+tag+"_decisions",audit)

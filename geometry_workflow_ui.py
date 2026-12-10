@@ -430,7 +430,7 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
     learning_rows=[]
     for side in (1,-1):
         key=selected[side]
-        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3"]):
+        for rule in dict.fromkeys(proposals_from_failures(v11_evidence[key])+["reclaim","strong_close","impulse","momentum3","sweep_confirmed","structure_shift","displacement_volume","retest_confirmed","room"]):
             for family in ("early","breakout","retest"):
                 learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,baseline_family=key[1],baseline_rule=key[2],status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
@@ -453,6 +453,16 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
         tag=f"{direction}_{family}_{rule}"
         save("adaptive_v13_"+tag+"_trades",ledger)
         save("adaptive_v13_"+tag+"_decisions",audit)
+        if "shadow_net_r" in audit:
+            shadow=audit[audit.shadow_net_r.notna() & audit.shadow_exit_at.lt(end) & audit.signal_at.ge(start) & audit.shadow_status.ne("CENSORED")].copy()
+            shadow=shadow.drop_duplicates(["pattern","side","signal_at","shadow_entry","shadow_sl","shadow_tp"])
+            save("adaptive_missed_"+tag+"_signals",shadow)
+            summary=[]
+            for name,g in shadow.groupby("pattern"):
+                w=g.shadow_net_r.gt(0); l=g.shadow_net_r.lt(0)
+                summary.append(dict(pattern=name,side=direction,family=family,rule=rule,rejected_signals=len(g),hypothetical_winners=int(w.sum()),hypothetical_losers=int(l.sum()),missed_positive_r=float(g.loc[w,"shadow_net_r"].sum()),avoided_negative_r=float(-g.loc[l,"shadow_net_r"].sum())))
+            save("adaptive_missed_"+tag+"_summary",pd.DataFrame(summary))
+            if summary: st.dataframe(pd.DataFrame(summary),hide_index=True)
         save("adaptive_v13_"+tag+"_failure_evidence",evidence)
         flag="wide_stop" if rule=="risk" else "weak_followthrough" if rule in ("acceleration","impulse","momentum3") else "entry_quality"
         base_key=(direction,prior_family,proposal["baseline_rule"])

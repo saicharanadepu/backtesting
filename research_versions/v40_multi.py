@@ -6,10 +6,9 @@ from candidate_history import HISTORY,enrich
 from research_versions.v39_multi import stats
 from trade_execution_policy import enforce
 
-def run(frame,found,step,start,end,tf,report_dir,check_cancel):
-    import streamlit as st
+def select_candidates(tf,step,group='Strong Candidates'):
+    groups={'Strong Candidates':['Strong candidate'],'Promising Candidates':['Promising'],'Early Candidates':['Early candidate'],'All Shortlisted':['Strong candidate','Promising','Early candidate']}
     from research_version_runner import supported
-    path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     root=Path(__file__).resolve().parent
     rows=[]
     for p in HISTORY.glob('*/configurations.csv'):
@@ -18,12 +17,11 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         d=d[(d.timeframe==tf)&(d.start==1593475200)&(d.end==1640995200)]
         rows.append(d)
     if not rows:
-        st.warning('No verified source configurations for this timeframe and training window (June 30 2020 to January 1 2022 exclusive). Run source versions first. Imported reports without source hashes are not executable.')
-        return
+        return pd.DataFrame(),pd.DataFrame()
     d=enrich(pd.concat(rows,ignore_index=True))
-    d=d[d.qualification.isin(['Strong candidate','Promising','Early candidate'])].copy()
+    d=d[d.qualification.isin(groups[group])].copy()
     d['side']=pd.to_numeric(d.side,errors='coerce')
-    d=d[d.side.isin([1,-1]) & d.pattern.isin(found.pattern)]
+    d=d[d.side.isin([1,-1])]
     keys=['source_module','source_hash','version','pattern','method','side','regime']
     if 'regime' not in d: d['regime']=''
     d['regime']=d.regime.fillna('')
@@ -32,7 +30,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     accepted=[]; blocked=[]
     for r in d.to_dict('records'):
         name=str(r['source_module']).replace('_multi.py','')
-        src=root/'research_versions'/(name+'_multi.py')
+        src=root/(name+'_multi.py')
         if name not in ['v31','v32','v33','v34','v35','v36','v37','v38','v39'] or not src.exists() or hashlib.sha256(src.read_bytes()).hexdigest()!=r['source_hash']:
             blocked.append(dict(r,reason='Unsupported or changed source module')); continue
         label='V3.0 / V3.1' if name=='v31' else 'V3.'+name[2:]
@@ -40,10 +38,21 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             blocked.append(dict(r,reason='Incompatible timeframe')); continue
         r['candidate_id']=hashlib.sha256(json.dumps([str(r[k]) for k in keys]+[tf]).encode()).hexdigest()
         accepted.append(r)
-    pd.DataFrame(blocked).to_csv(path/'v40_blocked.csv',index=False)
-    if not accepted:
-        st.warning('No executable candidates with matching source hashes.'); return
-    selected=pd.DataFrame(accepted)
+    return pd.DataFrame(accepted),pd.DataFrame(blocked)
+
+def run(frame,found,step,start,end,tf,report_dir,check_cancel):
+    import streamlit as st
+    path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
+    group=st.session_state.get('v40_candidate_group','Strong Candidates')
+    selected,blocked=select_candidates(tf,step,group)
+    blocked.to_csv(path/'v40_blocked.csv',index=False)
+    if selected.empty:
+        st.warning('No executable candidates in selected group. No fallback to all patterns.')
+        return
+    found=found[found.pattern.isin(selected.pattern)].reset_index(drop=True)
+    if found.empty:
+        st.warning('No selected candidate patterns detected in this period.')
+        return
     selected.to_csv(path/'v40_frozen_candidates.csv',index=False)
     st.dataframe(selected[['version','pattern','method','side','closed','win_pct','net_r','qualification']],hide_index=True)
     summaries=[]; ledgers=[]; pools=[]; seen=set()

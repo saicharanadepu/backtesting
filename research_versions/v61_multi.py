@@ -19,6 +19,22 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     from research_versions.v61_quality import prepare
     f,evidence=prepare(frame,found,check_cancel)
     if f.empty: st.warning('No eligible formations'); return
+    # Bounded prefix replay: detection fields only, not forward outcomes.
+    from local_pattern_geometry import scan_geometry
+    checks=[]
+    sample=found.sort_values('detected_at').iloc[np.unique(np.linspace(0,len(found)-1,min(8,len(found)),dtype=int))]
+    for _,row in sample.iterrows():
+        check_cancel()
+        i=int(frame.timestamp.searchsorted(row.detected_at))
+        replay=scan_geometry(frame.iloc[:i+1],progress=lambda n,total: check_cancel())
+        match=replay[(replay.pattern==row.pattern)&(replay.detected_at==row.detected_at)]
+        match=match[match.swing_indices.map(lambda x:list(x)==list(row.swing_indices))]
+        ok=not match.empty and all(np.isclose(float(match.iloc[0][k]),float(row[k]),equal_nan=True) for k in ('boundary_upper','boundary_lower','upper_slope','lower_slope'))
+        checks.append(dict(pattern=row.pattern,detected_at=row.detected_at,prefix_match=bool(ok)))
+    pd.DataFrame(checks).to_csv(path/'v61_prefix_audit.csv',index=False)
+    if not all(x['prefix_match'] for x in checks):
+        st.error('Prefix audit mismatch; optimization blocked.')
+        return
     evidence.to_csv(path/'v61_geometry_evidence.csv',index=False)
     evidence.groupby('pattern')[['quality_loose','quality_strict','overlap_online']].agg(['sum','count']).to_csv(path/'v61_geometry_audit.csv')
     f=f.reset_index(drop=True)
@@ -49,6 +65,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
             q=q[(q.event_override.eq(''))|((q.event_override.eq('Early'))&q.method.eq('Early'))|((q.event_override.str.startswith('Delayed'))&q.method.eq('Breakout'))].copy()
             q.loc[q.event_override.str.startswith('Delayed'),'method']=q.event_override
             q=q.merge(feat,on='signal_at',how='left',validate='many_to_one')
+            if len(cache)>=3: cache.pop(next(iter(cache)))
             cache[key]=q
         return cache[key]
     def evaluate(p,side,cfg,fold):
@@ -95,7 +112,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
         tested=set(base)
         for parent in shortlist:
             m,r,_,_,_=cfg_of(parent)
-            for b,rr,horizon in ((.1,2.,80),(.5,2.,80),(.25,1.5,80),(.25,3.,80),(.25,2.,40),(.25,2.,160),(.25,2.,96),(.25,2.,len(frame))):
+            for b,rr,horizon in ((.1,2.,80),(.5,2.,80),(.25,1.5,80),(.25,3.,80),(.25,2.,40),(.25,2.,160),(.25,2.,96)):
                 cfg=(m,r,b,rr,horizon)
                 if cfg not in tested:
                     check_cancel(); train.append(evaluate(p,side,cfg,0)); tested.add(cfg)

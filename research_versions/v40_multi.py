@@ -6,7 +6,7 @@ from candidate_history import HISTORY,enrich
 from research_versions.v39_multi import stats
 from trade_execution_policy import enforce
 
-def select_candidates(tf,step,group='Strong Candidates'):
+def select_candidates(tf,step,group='Strong Candidates',transfer=False):
     groups={'Strong Candidates':['Strong candidate'],'Promising Candidates':['Promising'],'Early Candidates':['Early candidate'],'All Shortlisted':['Strong candidate','Promising','Early candidate']}
     from research_version_runner import supported
     root=Path(__file__).resolve().parent
@@ -14,7 +14,8 @@ def select_candidates(tf,step,group='Strong Candidates'):
     for p in HISTORY.glob('*/configurations.csv'):
         d=pd.read_csv(p)
         if not {'source_module','source_hash','start','end','timeframe','version','pattern','method','side','closed','wins','net_r','profit_factor'}.issubset(d): continue
-        d=d[(d.timeframe==tf)&(d.start==1593475200)&(d.end==1640995200)]
+        d=d[(d.start==1593475200)&(d.end==1640995200)]
+        if not transfer: d=d[d.timeframe==tf]
         rows.append(d)
     if not rows:
         return pd.DataFrame(),pd.DataFrame()
@@ -36,15 +37,17 @@ def select_candidates(tf,step,group='Strong Candidates'):
         label='V3.0 / V3.1' if name=='v31' else 'V3.'+name[2:]
         if not supported(label,step):
             blocked.append(dict(r,reason='Incompatible timeframe')); continue
+        if transfer and ((name=='v39' and '4H mixed' in str(r['version']) and (step>14400 or 14400%step))):
+            blocked.append(dict(r,reason='Required 4H context unavailable')); continue
         r['candidate_id']=hashlib.sha256(json.dumps([str(r[k]) for k in keys]+[tf]).encode()).hexdigest()
         accepted.append(r)
     return pd.DataFrame(accepted),pd.DataFrame(blocked)
 
-def run(frame,found,step,start,end,tf,report_dir,check_cancel,candidate_group=None):
+def run(frame,found,step,start,end,tf,report_dir,check_cancel,candidate_group=None,transfer=False):
     import streamlit as st
     path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
     group=candidate_group or st.session_state.get('v40_candidate_group','Strong Candidates')
-    selected,blocked=select_candidates(tf,step,group)
+    selected,blocked=select_candidates(tf,step,group,transfer=transfer)
     blocked.to_csv(path/'v40_blocked.csv',index=False)
     if selected.empty:
         st.warning('No executable candidates in selected group. No fallback to all patterns.')
@@ -74,7 +77,7 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel,candidate_group=No
                 ordered=g.sort_values(['entry_at','signal_at','formation_id','method'],kind='stable').drop_duplicates(['entry_at','side'])
                 executed,audit=enforce(ordered)
                 ledgers.append(executed)
-                summaries.append(dict(candidate_id=cid,version=version,pattern=r['pattern'],method=r['method'],side=r['side'],regime=r['regime'],qualification=r['qualification'],reference_net_r=r['net_r'],reference_win_pct=r['win_pct'],**stats(executed)))
+                summaries.append(dict(candidate_id=cid,version=version,pattern=r['pattern'],method=r['method'],side=r['side'],regime=r['regime'],qualification=r['qualification'],origin_timeframe=r['timeframe'],target_timeframe=tf,transfer_mode='bar-count preserved' if transfer else 'original',reference_net_r=r['net_r'],reference_win_pct=r['win_pct'],**stats(executed)))
     missing=selected[~selected.candidate_id.isin(seen)]
     missing.to_csv(path/'v40_unmatched.csv',index=False)
     if not summaries:

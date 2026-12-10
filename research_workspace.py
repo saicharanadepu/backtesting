@@ -19,19 +19,20 @@ def overview():
     a.metric("Saved configurations",sum(r["strategy"]==strategy for r in configs))
     b.metric("Completed executions",len(completed))
     c.metric("Failed / stopped executions",sum(r["status"] in ("failed","stopped") for r in selected))
-    st.subheader("Overall research trade outcomes")
-    totals=[json.loads(r["metrics"] or "{}") for r in completed]
-    wins=sum(int(m.get("wins") or 0) for m in totals)
-    losses=sum(int(m.get("losses") or 0) for m in totals)
-    closed=sum(int(m.get("closed") if m.get("closed") is not None else (m.get("wins") or 0)+(m.get("losses") or 0)) for m in totals)
-    be=max(0,closed-wins-losses)
-    a,b,c,d,e=st.columns(5)
-    a.metric("Total closed trades",f"{closed:,}")
-    b.metric("Wins",f"{wins:,}")
-    c.metric("Losses",f"{losses:,}")
-    d.metric("Win rate",f"{100*wins/closed:.2f}%" if closed else "N/A")
-    e.metric("Loss rate",f"{100*losses/closed:.2f}%" if closed else "N/A")
-    st.caption(f"Breakeven: {be:,} · All completed experiments for this strategy; repeated historical trades across configurations are counted separately. Not a portfolio result.")
+    with st.expander("Cumulative research statistics (repeated experiments)"):
+        st.subheader("Overall research trade outcomes")
+        totals=[json.loads(r["metrics"] or "{}") for r in completed]
+        wins=sum(int(m.get("wins") or 0) for m in totals)
+        losses=sum(int(m.get("losses") or 0) for m in totals)
+        closed=sum(int(m.get("closed") if m.get("closed") is not None else (m.get("wins") or 0)+(m.get("losses") or 0)) for m in totals)
+        be=max(0,closed-wins-losses)
+        a,b,c,d,e=st.columns(5)
+        a.metric("Total closed trades",f"{closed:,}")
+        b.metric("Wins",f"{wins:,}")
+        c.metric("Losses",f"{losses:,}")
+        d.metric("Win rate",f"{100*wins/closed:.2f}%" if closed else "N/A")
+        e.metric("Loss rate",f"{100*losses/closed:.2f}%" if closed else "N/A")
+        st.caption(f"Breakeven: {be:,} · All completed experiments for this strategy; repeated historical trades across configurations are counted separately. Not a portfolio result.")
     from pathlib import Path
     root=Path.home()/".btc_backtesting"/"geometry_reports"
     reports=sorted(root.rglob("adaptive_v12_combined_comparison*.csv"),key=lambda p:p.stat().st_mtime,reverse=True) if root.exists() else []
@@ -48,19 +49,34 @@ def overview():
     st.subheader("Combined BUY + SELL — one active position")
     if combined:
         table=pd.concat(combined,ignore_index=True)
-        report=st.selectbox("Combined test report",table.report.unique(),key="rw_combined_report")
+        report=st.selectbox("Combined test report",table.report.unique(),format_func=lambda x: str(Path(x).parent.name)+" · "+str(Path(x).parent.parent.name)[-21:],key="rw_combined_report")
         subset=table[table.report==report]
-        choice=st.selectbox("Combined configuration",subset.selection.unique(),key="rw_combined_selection")
-        row=subset[subset.selection==choice].iloc[0]
-        closed=int(row.get("closed",0))
-        wins=int(row.get("wins",0)); losses=int(row.get("losses",0))
-        a,b,c,d,e=st.columns(5)
-        a.metric("Total trades",int(row.get("total_trades",closed)))
-        b.metric("Wins",wins)
-        c.metric("Losses",losses)
-        d.metric("Win rate",f"{100*wins/closed:.2f}%" if closed else "N/A")
-        e.metric("Loss rate",f"{100*losses/closed:.2f}%" if closed else "N/A")
-        st.caption(f'Breakeven: {closed-wins-losses} · Overlaps excluded: {row.get("excluded",0)} · Net R: {row.get("net_r",0):.2f}')
+        reference=subset[subset.selection=="control"]
+        current=subset[subset.selection=="training_best"]
+        if not reference.empty and not current.empty:
+            old=reference.iloc[0]; new=current.iloc[0]
+            st.caption("Same report and test period · control benchmark versus best candidate in this run")
+            cols=st.columns(2)
+            for col,row,label in ((cols[0],old,"Retained control benchmark"),(cols[1],new,"Current run — best candidate")):
+                with col:
+                    st.markdown("**"+label+"**")
+                    closed=int(row["closed"]); wins=int(row["wins"]); losses=int(row["losses"])
+                    a,b,c=st.columns(3)
+                    a.metric("Trades",int(row.get("total_trades",closed)))
+                    b.metric("Wins",wins)
+                    c.metric("Losses",losses)
+                    a,b=st.columns(2)
+                    a.metric("Win rate",f"{100*wins/closed:.2f}%" if closed else "N/A")
+                    b.metric("Loss rate",f"{100*losses/closed:.2f}%" if closed else "N/A")
+                    a,b=st.columns(2)
+                    a.metric("Net R",f'{row["net_r"]:.2f}')
+                    b.metric("Drawdown R",f'{row.get("drawdown_r",0):.2f}')
+            delta=float(new.net_r-old.net_r)
+            st.metric("Net R change",f"{delta:+.2f}R")
+            st.write("**Improved in training**" if delta>1e-9 else "**Deteriorated in training**" if delta< -1e-9 else "**Unchanged**")
+            st.caption("Control is the fixed benchmark, not necessarily the best prior run. Training candidates are not independently validated.")
+        else:
+            st.info("Comparable control and candidate rows are required.")
         st.dataframe(subset.drop(columns="report"),hide_index=True)
     else:
         st.info("Run V12 to generate a combined chronological trade report. Overall research counts above are already available from saved executions.")

@@ -427,6 +427,36 @@ def run_pipeline(found,frame,step,start,end,tf,report_dir=None,check_cancel=lamb
                 learning_rows.append(dict(side=side,quality_family=family,quality_rule=rule,status="PROPOSED_NOT_TESTED"))
     save("adaptive_v12_evidence_generated_candidates",pd.DataFrame(learning_rows))
 
+    # Execute evidence-generated hypotheses against the same fixed control.
+    learned=[]
+    for proposal in learning_rows:
+        check_cancel()
+        direction=proposal["side"]; family=proposal["quality_family"]; rule=proposal["quality_rule"]
+        mode,lookback,depth,age,bb,nearest,cap=("structure",30,.1,5,.25,False,float("inf")) if direction==1 else ("sweep",20,.05,5,0.,True,4.)
+        ledger,audit=entries_v11(frame,found,regime_policy=True,execution_policy=True,simulation_cache=adaptive_cache,filter_mode=mode,start_at=start,direction=direction,lookback=lookback,depth=depth,age=age,breakout_buffer=bb,nearest=nearest,max_risk=cap,gate="control",quality_family=family,quality_rule=rule)
+        scoped=ledger if ledger.empty else ledger[(ledger.signal_at>=start)&(ledger.exit_at<end)]
+        evidence,proposals=investigate(frame,scoped,audit,end)
+        tag=f"{direction}_{family}_{rule}"
+        save("adaptive_v13_"+tag+"_trades",ledger)
+        save("adaptive_v13_"+tag+"_decisions",audit)
+        save("adaptive_v13_"+tag+"_failure_evidence",evidence)
+        flag="wide_stop" if rule=="risk" else "weak_followthrough"
+        base_evidence=v11_evidence[(direction,"control",json.dumps("none"))]
+        for name in found.pattern.unique():
+            group=scoped if scoped.empty else scoped[scoped.pattern==name]
+            stats=dict(closed=0,wins=0,losses=0,net_r=0.,drawdown_r=0.,profit_factor=0.) if group.empty else metrics(group)
+            base=next(x for x in v11_rows if x["pattern"]==name and x["side"]==direction and x["quality_family"]=="control")
+            def failure_count(e):
+                if e.empty or flag not in e or "pattern" not in e: return 0
+                return int(e.loc[e.pattern==name,flag].eq(True).sum())
+            before,after=failure_count(base_evidence),failure_count(evidence)
+            learned.append(dict(pattern=name,side=direction,quality_family=family,quality_rule=rule,target_failure=flag,failures_before=before,failures_after=after,baseline_losses=base["losses"],baseline_closed=base["closed"],baseline_net_r=base["net_r"],delta_net_r=stats["net_r"]-base["net_r"],qualification=decision_v11(stats,base),**stats))
+    learned_df=pd.DataFrame(learned)
+    save("adaptive_v13_learning_results",learned_df)
+    st.subheader("Evidence-generated experiments — before and after")
+    st.dataframe(learned_df,use_container_width=True)
+
+
 
 
 

@@ -87,5 +87,6 @@ def run(frame,found,step,start,end,tf,report_dir,check_cancel):
     ledger.groupby(['experiment','status']).net_r.agg(['count','sum','mean']).to_csv(path/'v50_exit_diagnostics.csv')
     st.dataframe(report,hide_index=True)
     st.dataframe(yearly,hide_index=True)
-    st.dataframe(months.pivot(index='experiment',columns='month',values='net_r').style.background_gradient(cmap='RdYlGn',axis=None))
+    heatmap=months.pivot(index='experiment',columns='month',values='net_r')
+    st.dataframe(heatmap.style.map(lambda v: 'background-color: #d1fae5; color: #14532d' if v>0 else 'background-color: #fee2e2; color: #7f1d1d' if v<0 else ''))
     st.caption('Frozen rules; continuous execution across years, attribution by entry date. Previously inspected periods are not untouched holdouts. Aggregate screen is not proof of robustness.')

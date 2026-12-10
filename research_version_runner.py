@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import hashlib,json
 from datetime import datetime,timezone
-VERSIONS={'V2':'v2','V3.0 / V3.1':'v31','V3.2':'v32','V3.3':'v33','V3.4':'v34','V3.5':'v35'}
+VERSIONS={'V2':'v2','V3.0 / V3.1':'v31','V3.2':'v32','V3.3':'v33','V3.4':'v34','V3.5':'v35','V3.6':'v36','V3.7':'v37'}
 def supported(version,step):
     ceiling=3600 if version in ('V2','V3.3') else 14400 if version=='V3.4' else 86400
     return step<=ceiling and ceiling%step==0
@@ -36,7 +36,7 @@ def run_selected(versions,frame,found,step,start,end,tf,report_dir,check_cancel)
             d['source_hash']=hashlib.sha256(Path(module.__file__).read_bytes()).hexdigest()
             d['source_commit']=None
             d['horizon_bars']=80
-            d['configuration_id']=[hashlib.sha256(json.dumps([str(row.get(k,'')) for k in ('version','pattern','method','side','regime','buffer_atr','delay_bars','timeframe','source_hash')]).encode()).hexdigest() for row in d.to_dict('records')]
+            d['configuration_id']=[hashlib.sha256(json.dumps([str(row.get(k,'')) for k in ('version','pattern','method','side','regime','buffer_atr','nearest_pivot','delay_bars','timeframe','source_hash')]).encode()).hexdigest() for row in d.to_dict('records')]
             run=HISTORY/(name+'_'+tf+'_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
             run.mkdir(parents=True,exist_ok=True)
             d.to_csv(run/'configurations.csv',index=False)

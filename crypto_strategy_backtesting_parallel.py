@@ -236,7 +236,11 @@ def main():
         st.session_state["workspace_simple"]="Results"
         st.session_state["results_view"]="Research reports"
         st.session_state["rw_section"]="Overview"
-    nav=st.radio("Workspace",["Setup","Results","Patterns","Candidate Intelligence"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    nav=st.radio("Workspace",["Setup","Results","Patterns","Candidate Intelligence","AI Evaluation"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    if nav=="AI Evaluation":
+        from ai_evaluation_summary import existing_reports
+        existing_reports()
+        return
     if nav=="Candidate Intelligence":
         from candidate_history import render
         render()

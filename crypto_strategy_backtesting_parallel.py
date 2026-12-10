@@ -236,7 +236,11 @@ def main():
         st.session_state["workspace_simple"]="Results"
         st.session_state["results_view"]="Research reports"
         st.session_state["rw_section"]="Overview"
-    nav=st.radio("Workspace",["Setup","Results","Patterns"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    nav=st.radio("Workspace",["Setup","Results","Patterns","Candidate Intelligence"],horizontal=True,label_visibility="collapsed",key="workspace_simple")
+    if nav=="Candidate Intelligence":
+        from candidate_history import render
+        render()
+        return
     page={"Setup":"Step 1 · Data & patterns","Results":"Step 3 · Validation","Patterns":"Patterns & Learning"}[nav]
     with st.sidebar.expander("Advanced workspace"):
         legacy=st.selectbox("Open legacy view",["None","Run backtest","Running report","Results dashboard","Step 2 · Strategy research","BTC Notes"])

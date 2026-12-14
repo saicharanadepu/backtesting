@@ -8,7 +8,7 @@
 | Volume-Profile-The-Insiders-Guide-To-Trading_1.pdf | Not verified in checkpoint | Full verification pending |
 | Volume-Divergence.pdf | 1–6 of 6; text and images | None; [notes](volume-divergence.md) |
 | VolatilityStrategies1.pdf | 1–4 of 4; text and images | None; [notes](volatility-regimes.md) |
-| Think_Markets-support-and-resistance.pdf | 6–8 of 18; text and images | 1–5 provisional, 9–18 pending; [notes](thinkmarkets-support-resistance.md) |
+| Think_Markets-support-and-resistance.pdf | 6–10 of 18; text and images | 1–5 provisional, 11–18 pending; [notes](thinkmarkets-support-resistance.md) |
 | Trading_in_the_Zone__Master_the_Market_wit_-_Mark_Douglas_1.epub | Not verified in checkpoint | Full verification pending |
 | The-Wyckoff-Methodology-In-Depth-How-To-Trade-Financial-Markets-Logically-Guide-Book_1.pdf | Not verified in checkpoint | Full verification pending |
 | Wyckoff-Method-Volume-1-9-Quantum-Stone-Forex-Note.pdf | Not verified in checkpoint | Full verification pending |

@@ -7,7 +7,7 @@
 | Wyckoff_2.0_Structures_Volume_Profile_and_Order_Flow_Trading_and_Investing_Course_Advanced_Technical_Analysis_Book_2_Ruben_Villahermosa_z-lib.org.pdf | Not verified in checkpoint | Full verification pending |
 | Volume-Profile-The-Insiders-Guide-To-Trading_1.pdf | Not verified in checkpoint | Full verification pending |
 | Volume-Divergence.pdf | 1–6 of 6; text and images | None; [notes](volume-divergence.md) |
-| VolatilityStrategies1.pdf | Not verified in checkpoint | Full verification pending |
+| VolatilityStrategies1.pdf | 1–4 of 4; text and images | None; [notes](volatility-regimes.md) |
 | Think_Markets-support-and-resistance.pdf | Not verified in checkpoint | Full verification pending |
 | Trading_in_the_Zone__Master_the_Market_wit_-_Mark_Douglas_1.epub | Not verified in checkpoint | Full verification pending |
 | The-Wyckoff-Methodology-In-Depth-How-To-Trade-Financial-Markets-Logically-Guide-Book_1.pdf | Not verified in checkpoint | Full verification pending |

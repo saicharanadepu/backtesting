@@ -1,0 +1,2 @@
+Phase 1.15 experimental candidate. Phase 2 locked.
+Preserves Phase 1.14 and earlier modules. Adds persistent trend, protected break transition, internal swing anchors, warmup diagnostics, causal containment and comparisons. Five additional visible stages. Independent labels and range classification remain pending. Three synthetic regression tests passed. Full report replay timed out; no historical accuracy claim. Existing warmup reused; sufficiency not guaranteed. No production or GitHub changes.

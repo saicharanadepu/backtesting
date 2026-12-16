@@ -1,0 +1,10 @@
+experiment,candidates,trades,skips
+Bull_Flag_Continuation_early,188,64,124
+Bull_Flag_Continuation_breakout,188,48,140
+Bull_Flag_Continuation_retest,188,45,143
+Bear_Flag_Continuation_early,170,59,111
+Bear_Flag_Continuation_breakout,170,48,122
+Bear_Flag_Continuation_retest,170,44,126
+Double_Top_early,174,118,56
+Double_Top_breakout,174,62,112
+Double_Top_retest,174,56,118

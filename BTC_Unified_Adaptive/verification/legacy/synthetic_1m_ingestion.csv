@@ -1,0 +1,5 @@
+minutes,bars,first,last,HTF_available,future_HTF,trend_Dow_conflicts,trend,movement,range
+240,400,2024-01-01 04:00:00+00:00,2024-03-07 16:00:00+00:00,0,0,0,bearish,bearish_continuation,no_range_evidence
+60,1600,2024-01-01 01:00:00+00:00,2024-03-07 16:00:00+00:00,1597,0,30,transitional,potential_bearish,break_pending
+15,6400,2024-01-01 00:15:00+00:00,2024-03-07 16:00:00+00:00,6397,0,85,bearish,bearish_pullback,no_range_evidence
+5,19200,2024-01-01 00:05:00+00:00,2024-03-07 16:00:00+00:00,19198,0,197,transitional,potential_bearish,no_range_evidence

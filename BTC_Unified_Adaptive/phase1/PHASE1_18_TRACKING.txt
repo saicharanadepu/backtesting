@@ -1,0 +1,1 @@
+Phase 1.18: causal OHLC challenger, disagreement and candidate event review. No independent accuracy or automatic promotion. Phase 2 locked.

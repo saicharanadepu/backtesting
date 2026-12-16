@@ -1,0 +1,39 @@
+Accumulation Breakout
+Ascending Channel
+Ascending Triangle
+Bear Flag Continuation
+Bear Trap
+Bearish Pennant
+Bearish Rectangle
+Broadening Formation
+Bull Flag Continuation
+Bull Trap
+Bullish Pennant
+Bullish Rectangle
+Consolidation Fakeout
+Cup and Handle
+Descending Channel
+Descending Triangle
+Diamond Bottom
+Diamond Top
+Distribution Breakdown
+Double Bottom
+Double Top
+Equal Highs
+Equal Lows
+Falling Wedge
+Head and Shoulders
+Horizontal Channel
+Inverse Cup and Handle
+Inverse Head and Shoulders
+Liquidity Sweep Reversal
+Rejection Without Sweep
+Resistance to Support Flip
+Rising Wedge
+Rounded Bottom
+Rounded Top
+Support to Resistance Flip
+Symmetrical Triangle
+Triple Bottom
+Triple Top
+Volatility Compression and Expansion

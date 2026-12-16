@@ -1,0 +1,5 @@
+Phase 1.13 experimental increment; Phase 2 remains blocked.
+Preserved original source package and strategies; only phase1_ui.py changed, new phase1_v113.py and test added.
+New diagnostics: external anchor, confirmation-window extremes, ambiguous dual pivots, protected candidate, causal parent mapping, baseline direction agreement, blank independent review template.
+Synthetic prefix/mapping test passed. Compile check passed. Actual Phase 1.12 report not supplied; no historical comparison or independent accuracy claimed. Existing external pivot heuristic retained. No promotion or trading changes.
+Next: run Phase 1 only on identical dates and settings; return complete Phase1.13_Report.zip and Phase1.12 report if available. Review differences before tuning.

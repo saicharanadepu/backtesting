@@ -1,0 +1,3 @@
+Install: python -m pip install -r requirements.txt
+Run: python -m streamlit run crypto_strategy_backtesting_parallel.py
+Select existing BTC 1m data folder D:\Strategy\data, July 1 through December 31 2020, Phase 3.01 Strategy baseline. Frozen V2.19 report bundled. Run all 18 and download Phase3_01_results.zip. Phase 3.02 onward not implemented. No live orders.

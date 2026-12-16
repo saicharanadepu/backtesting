@@ -1,0 +1,5 @@
+Phase 1.13 frozen provisional baseline; independent accuracy unverified.
+Phase 2 Price Action; Phase 3 Liquidity; remaining roadmap unchanged.
+Phase 2.01 PA01 Bull Flag BUY research only. Early/breakout/retest independent.
+PA02–PA29 pending: bear flag, bull/bear pennant, double/triple tops/bottoms, head and shoulders/inverse, ascending/descending/symmetrical triangles, rising/falling wedges, rectangle, channel breakout, cup and handle/inverse, broadening, rounded top/bottom, bull/bear trap, S/R flips, range rejection, failed retest, rejection without sweep.
+Fixed provisional pole/flag rules, ATR stop, 2R, 24-bar expiry. Fees/slippage configurable. No live changes. Independent labels, sell-side research, confirmation ablation, portfolio, full historical validation pending.

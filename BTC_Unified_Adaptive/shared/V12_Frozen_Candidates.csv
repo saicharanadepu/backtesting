@@ -1,0 +1,7 @@
+pattern,method,side,market,experiment,buffer_atr,nearest,rr,max_risk_atr,closed,wins,losses,win_pct,loss_pct,net_r,profit_factor,drawdown_r,qualification
+Liquidity Sweep Reversal,Strong Breakout,1,UP,target,0.25,False,4.0,inf,61,30,31,49.18032786885246,50.81967213114754,11.5175772777623,1.434464859876481,7.767737946435934,INSUFFICIENT_TRADES
+Liquidity Sweep Reversal,Strong Retest,1,SIDEWAYS,stop,0.75,False,2.0,2.0,40,22,18,55.00000000000001,45.0,6.065081883006691,1.2382989481250433,7.860851364752706,INSUFFICIENT_TRADES
+Liquidity Sweep Reversal,Breakout,-1,DOWN,stop,0.1,False,2.0,4.0,13,5,8,38.46153846153847,61.53846153846154,5.476274321903218,3.203752747606849,1.2774875927612568,INSUFFICIENT_TRADES
+Liquidity Sweep Reversal,Breakout,-1,SIDEWAYS,stop,0.75,False,2.0,2.0,1,1,0,100.0,0.0,1.837918388336525,inf,0.0,INSUFFICIENT_TRADES
+Liquidity Sweep Reversal,Breakout,-1,UP,stop,1.0,True,2.0,2.0,1,1,0,100.0,0.0,1.4972978767377327,inf,0.0,INSUFFICIENT_TRADES
+Liquidity Sweep Reversal,Strong Retest,1,DOWN,stop,1.0,False,2.0,3.0,5,2,3,40.0,60.0,1.3369546401371963,1.6980924798050443,1.08621355550607,INSUFFICIENT_TRADES

@@ -1,0 +1,7 @@
+V1.76 engineering baseline matches 84 Python files.
+0.25 patterns 1659 match
+0.25 setups 967 match
+0.5 patterns 3637 match
+0.5 setups 2200 match
+0.75 patterns 5433 match
+0.75 setups 3246 match

@@ -1,0 +1,249 @@
+"""V7.0 bounded staged multi-timeframe research, with frozen final holdout."""
+import hashlib,json,time
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from local_geometry_entries import simulate_entries,swing_structure_context
+from research_versions.v39_multi import stats
+from trade_execution_policy import enforce
+
+def run(frame,found,step,start,end,tf,report_dir,check_cancel):
+    import streamlit as st
+    path=Path(report_dir); path.mkdir(parents=True,exist_ok=True)
+    frame=frame[frame.timestamp+step<=end].reset_index(drop=True)
+    # Chronological 60/20/20; last segment never used for selection.
+    cuts=[int(start+(end-start)*p) for p in (0,.6,.8,1)]
+    cuts[-1]=int(end)
+    if len(frame)<100 or cuts[1]-start<100*step:
+        st.warning('Insufficient candle history for staged research'); return
+    from local_price_action import MODELS
+    scope_file=next((x/'research_scope.json' for x in path.parents if (x/'research_scope.json').exists()),path/'research_scope.json')
+    scope=json.loads(scope_file.read_text()) if scope_file.exists() else {}
+    requested=scope.get('pattern','All Patterns')
+    universe=list(dict.fromkeys(v[0] for v in MODELS.values())) if requested=='All Patterns' else [requested]
+    counts=found.pattern.value_counts()
+    pd.DataFrame([dict(pattern=p,timeframe=tf,count=int(counts.get(p,0))) for p in universe]).to_csv(path/'v70_coverage_comparison.csv',index=False)
+    from research_versions.v61_quality import prepare
+    started=time.monotonic()
+    phase=st.empty(); detail=st.empty(); phase_bar=st.progress(0.)
+    last_update=[0.]
+    def report(label,n,total,force=False):
+        check_cancel()
+        now=time.monotonic()
+        if force or now-last_update[0]>=0.5:
+            phase.write(f'{tf} | {label} | elapsed {now-started:.0f}s')
+            detail.write(f'{n:,} / {total:,}')
+            phase_bar.progress(min(1.,n/max(1,total)))
+            last_update[0]=now
+    report('Pattern quality preparation',0,len(found),True)
+    f,evidence=prepare(frame,found,check_cancel,lambda n,total: report('Pattern quality preparation',n,total))
+    if f.empty: st.warning('No eligible formations'); return
+    # Bounded prefix replay: detection fields only, not forward outcomes.
+    from local_pattern_geometry import scan_geometry
+    checks=[]
+    sample=found.sort_values('detected_at').iloc[np.unique(np.linspace(0,len(found)-1,min(8,len(found)),dtype=int))]
+    for audit_index,(_,row) in enumerate(sample.iterrows()):
+        check_cancel()
+        i=int(frame.timestamp.searchsorted(row.detected_at))
+        report(f'Prefix audit {audit_index+1}/{len(sample)}',0,i+1,True)
+        replay=scan_geometry(frame.iloc[:i+1],progress=lambda n,total: report(f'Prefix audit {audit_index+1}/{len(sample)}',n,total))
+        match=replay[(replay.pattern==row.pattern)&(replay.detected_at==row.detected_at)]
+        match=match[match.swing_indices.map(lambda x:list(x)==list(row.swing_indices))]
+        ok=not match.empty and all(np.isclose(float(match.iloc[0][k]),float(row[k]),equal_nan=True) for k in ('boundary_upper','boundary_lower','upper_slope','lower_slope'))
+        checks.append(dict(pattern=row.pattern,detected_at=row.detected_at,prefix_match=bool(ok)))
+    pd.DataFrame(checks).to_csv(path/'v70_prefix_audit.csv',index=False)
+    if not all(x['prefix_match'] for x in checks):
+        st.error('Prefix audit mismatch; optimization blocked.')
+        return
+    evidence.to_csv(path/'v70_geometry_evidence.csv',index=False)
+    evidence.groupby('pattern')[['quality_loose','quality_strict','overlap_online']].agg(['sum','count']).to_csv(path/'v70_geometry_audit.csv')
+    f=f.reset_index(drop=True)
+    meta=f.reindex(columns=['quality_loose','quality_strict','overlap_online','event_override']).copy()
+    meta['formation_id']=meta.index
+    meta['event_override']=meta.event_override.fillna('')
+    names=f.pattern.to_dict(); f['pattern']=f.index.astype(str)
+    report('Preparing candle features',0,len(frame),True)
+    o,h,l,c=[frame[k].astype(float) for k in ('open','high','low','close')]
+    atr=pd.concat([h-l,(h-c.shift()).abs(),(l-c.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+    v=frame.volume.astype(float) if 'volume' in frame else pd.Series(np.nan,index=frame.index)
+    feat=pd.DataFrame({'signal_at':frame.timestamp,'rvol':v/v.shift().rolling(20).median().replace(0,np.nan),'momentum':(c-c.shift(3))/atr,'body':(c-o)/atr,'regime':swing_structure_context(frame).swing_structure.to_numpy()})
+    delta=c.diff()
+    gain=delta.clip(lower=0).rolling(14).mean()
+    loss=(-delta.clip(upper=0)).rolling(14).mean()
+    feat['rsi']=(100-100/(1+gain/loss.replace(0,np.nan))).where(loss.ne(0),100)
+    feat['wick_buy']=(np.minimum(o,c)-l)/(h-l).replace(0,np.nan)
+    feat['wick_sell']=(h-np.maximum(o,c))/(h-l).replace(0,np.nan)
+    feat['body_ratio']=(c-o).abs()/(h-l).replace(0,np.nan)
+    for n in (9,20,50,100,200):
+        ema=c.ewm(span=n,adjust=False,min_periods=n).mean()
+        feat[f'ema{n}']=ema
+        feat[f'ema{n}_distance']=(c-ema)/atr
+        feat[f'ema{n}_slope']=(ema-ema.shift(3))/atr
+    feat['rsi']=feat.rsi.mask((gain==0)&(loss==0),50)
+    feat['rsi_change']=feat.rsi.diff(3)
+    feat['macd']=c.ewm(span=12,adjust=False,min_periods=12).mean()-c.ewm(span=26,adjust=False,min_periods=26).mean()
+    feat['macd_hist']=feat.macd-feat.macd.ewm(span=9,adjust=False,min_periods=9).mean()
+    feat['atr']=atr
+    feat['signal_close']=c
+    feat['signal_volume']=v
+    feat['trend_regime']=np.select([(feat.ema50_distance>0)&(feat.ema50_slope>0),(feat.ema50_distance<0)&(feat.ema50_slope<0)],['BULL','BEAR'],default='MIXED')
+    rows=[]; winners=[]; diagnostics=[]; cache={}; progress=st.progress(0.); status=st.empty()
+    durations={'1M':(15,60,120),'5M':(60,360,720),'15M':(240,1440,2880),'30M':(480,1440,4320),'1H':(1440,4320,10080),'4H':(4320,10080,30240),'6H':(4320,14400,43200),'12H':(10080,30240,64800),'1D':(20160,43200,129600),'1W':(40320,120960,262080)}
+    horizons=sorted(set(max(1,round(x*60/step)) for x in durations[tf]))
+    primary=horizons[len(horizons)//2]
+    patterns=sorted(set(names.values()))
+    groups=[(p,s) for p in patterns for s in (1,-1)]
+    def atomic(p,data):
+        tmp=p.with_suffix('.tmp'); tmp.write_text(data,encoding='utf-8'); tmp.replace(p)
+    def flush():
+        atomic(path/'v70_comparison.csv',pd.DataFrame(rows).to_csv(index=False))
+        atomic(path/'v70_selected.csv',pd.DataFrame(winners).to_csv(index=False))
+    def raw_for(p,buffer,rr,horizon):
+        key=(p,buffer,rr,horizon)
+        if key not in cache:
+            check_cancel()
+            subset=f[f.pattern.map(lambda x:names[int(x)]).eq(p)]
+            q=simulate_entries(frame,subset,buffer=buffer,rr=rr,horizon=(len(frame)+1 if horizon==0 else horizon),nearest=True,progress=lambda n,total: report(f'{p} | trade simulation | ATR {buffer} RR {rr} horizon {horizon}',n,total))
+            q['formation_id']=q.pattern.astype(int)
+            q=q.merge(meta,on='formation_id',how='left')
+            q=q[(q.event_override.eq(''))|((q.event_override.eq('Early'))&q.method.eq('Early'))|((q.event_override.str.startswith('Delayed'))&q.method.eq('Breakout'))].copy()
+            q.loc[q.event_override.str.startswith('Delayed'),'method']=q.event_override
+            q=q.merge(feat,on='signal_at',how='left',validate='many_to_one')
+            if len(cache)>=3: cache.pop(next(iter(cache)))
+            cache[key]=q
+        return cache[key]
+    fingerprints={}
+    def evaluate(p,side,cfg,fold):
+        method,rule,buffer,rr,horizon=cfg
+        status.write(f'{tf} | {p} | {"BUY" if side==1 else "SELL"} | {["training","validation","holdout"][fold]} | {method} / {rule} | evaluated {len(rows):,} configurations')
+        a,b=cuts[fold:fold+2]
+        ident=hashlib.sha256(json.dumps([p,side,cfg,fold,a,b,tf]).encode()).hexdigest()[:24]
+        cp=path/'checkpoints'/ident; cp.mkdir(parents=True,exist_ok=True)
+        saved=cp/'summary.json'
+        if saved.exists() and (cp/'trades.csv').exists():
+            row=json.loads(saved.read_text()); rows.append(row); return row
+        q=raw_for(p,buffer,rr,horizon)
+        q=q[(q.side==side)&q.method.eq(method)&(q.signal_at>=a)&(q.entry_at>=a)&(q.entry_at<b)].copy()
+        initial=len(q)
+        if rule=='ema50': q=q[(side*q.ema50_distance>0)&(side*q.ema50_slope>0)]
+        elif rule=='ema200': q=q[side*q.ema200_distance>0]
+        elif rule=='rsi rising': q=q[side*q.rsi_change>0]
+        elif rule=='macd aligned': q=q[side*q.macd_hist>0]
+        elif rule=='ema50 volume': q=q[(side*q.ema50_distance>0)&(side*q.ema50_slope>0)&(q.rvol>=1.5)]
+        elif rule=='ema50 structure': q=q[(side*q.ema50_distance>0)&(side*q.ema50_slope>0)&q.regime.eq('BULL' if side==1 else 'BEAR')]
+        elif rule=='volume': q=q[q.rvol.ge(1.5)]
+        elif rule=='momentum': q=q[(side*q.momentum>=.5)&(side*q.body>=.7)]
+        elif rule=='aligned': q=q[q.regime.eq('BULL' if side==1 else 'BEAR')]
+        elif rule=='mixed': q=q[q.regime.eq('MIXED')]
+        elif rule=='geometry': q=q[q.geometry_score.ge(75)]
+        elif rule=='quality loose': q=q[q.quality_loose & ~q.overlap_online]
+        elif rule=='quality strict': q=q[q.quality_strict & ~q.overlap_online]
+        elif rule=='quality momentum': q=q[q.quality_loose & ~q.overlap_online & q.rvol.ge(1.5) & (side*q.momentum>=.5) & (side*q.body>=.7)]
+        elif rule.startswith('rvol:'): q=q[q.rvol.ge(float(rule.split(':')[1]))]
+        elif rule.startswith('body:'): q=q[side*q.body>=float(rule.split(':')[1])]
+        elif rule=='rsi momentum': q=q[(side*(q.rsi-50))>=5]
+        elif rule=='volume aligned': q=q[q.rvol.ge(1.5)&q.regime.eq('BULL' if side==1 else 'BEAR')]
+        elif rule=='momentum aligned': q=q[(side*q.momentum>=.5)&(side*q.body>=.7)&q.regime.eq('BULL' if side==1 else 'BEAR')]
+        elif rule.startswith('rsi:'): q=q[side*(q.rsi-50)>=float(rule.split(':')[1])]
+        elif rule.startswith('wick:'): q=q[q['wick_buy' if side==1 else 'wick_sell']>=float(rule.split(':')[1])]
+        elif rule.startswith('ratio:'): q=q[(q.body_ratio>=float(rule.split(':')[1]))&(side*q.body>0)]
+        elif rule.startswith('combo:'):
+            rv,body=map(float,rule.split(':')[1:])
+            q=q[(q.rvol>=rv)&(side*q.body>=body)]
+        # Boundary-crossing trades are unresolved, not forced wins/losses.
+        q.loc[q.exit_at+step>b,'status']='CENSORED'
+        q.loc[q.status.eq('CENSORED'),'net_r']=np.nan
+        filtered=len(q)
+        q=q.sort_values(['entry_at','signal_at','formation_id']).drop_duplicates(['entry_at','side'])
+        deduplicated=len(q)
+        e,_=enforce(q)
+        e['outcome']=np.select([e.status.eq('CENSORED'),e.net_r.gt(0),e.net_r.lt(0)],['OPEN','WIN','LOSS'],default='FLAT')
+        e['entry_reason']=method+' | rule: '+rule
+        e['potential_conflicts']=e.apply(lambda x:'; '.join(label for label,flag in [('EMA50 opposing',side*x.ema50_distance<0),('EMA50 slope opposing',side*x.ema50_slope<0),('RVOL below 1',x.rvol<1),('RSI momentum opposing',side*x.rsi_change<0),('MACD opposing',side*x.macd_hist<0),('Structure opposing',x.regime==('BEAR' if side==1 else 'BULL'))] if flag),axis=1) if len(e) else pd.Series(dtype=str)
+        m=stats(e)
+        cols=['entry_at','exit_at','side','entry','sl','tp','exit_price','status','net_r']
+        signature=hashlib.sha256(e[cols].to_csv(index=False).encode()).hexdigest()
+        equivalent=fingerprints.setdefault((p,side,fold,signature),ident)
+        row=dict(configuration_id=ident,trade_signature=signature,equivalent_to=equivalent,pattern=p,side='BUY' if side==1 else 'SELL',timeframe=tf,method=method,rule=rule,buffer_atr=buffer,rr=rr,horizon=horizon,holding_hours=horizon*step/3600 if horizon else None,stage=['training','validation','holdout'][fold],start=a,end=b,raw_signals=initial,filter_rejected=initial-filtered,duplicate_rejected=filtered-deduplicated,execution_rejected=deduplicated-len(e),eligible=len(q),open_count=int(e.status.eq('CENSORED').sum()),**m)
+        atomic(cp/'trades.csv',e.to_csv(index=False))
+        atomic(saved,json.dumps(row,default=lambda x:x.item() if hasattr(x,'item') else str(x)))
+        rows.append(row); return row
+    def unique(items):
+        seen=set(); out=[]
+        for r in sorted(items,key=rank,reverse=True):
+            key=r.get('trade_signature',r['configuration_id'])
+            if key not in seen: seen.add(key); out.append(r)
+        return out
+    def rank(row):
+        n=max(1,row['closed']); p=row['wins']/n; z=1.96
+        lower=(p+z*z/(2*n)-z*np.sqrt(p*(1-p)/n+z*z/(4*n*n)))/(1+z*z/n)
+        return (lower,p,row['closed'])
+    def viable(row,n):
+        return row['closed']>=n and row['wins']/max(1,row['closed'])>=.5
+    def cfg_of(r): return (r['method'],r['rule'],r['buffer_atr'],r['rr'],r['horizon'])
+    for k,(p,side) in enumerate(groups):
+        check_cancel(); status.write(f'{p} | {"BUY" if side==1 else "SELL"} | {tf}')
+        base=[(m,r,.25,2.,primary) for m in ('Early','Breakout','Strong Breakout','Retest','Strong Retest','Delayed 1','Delayed 3') for r in ('none','volume','momentum','aligned','mixed','geometry','quality loose','quality strict','quality momentum','rvol:1.0','rvol:1.25','rvol:2.0','rvol:2.5','body:0.5','body:0.75','body:1.0','body:1.5','rsi momentum','volume aligned','momentum aligned')]
+        train=[]
+        for base_index,cfg in enumerate(base):
+            report(f'{p} | baseline configuration',base_index,len(base),True)
+            check_cancel(); train.append(evaluate(p,side,cfg,0))
+        # Refine only methods with evidence; retain original configurations.
+        seeds=unique([r for r in train if r['closed']>=10])[:4]
+        methods=list(dict.fromkeys(r['method'] for r in seeds))
+        extra_rules=['rvol:'+str(x/4) for x in range(4,13)]+['body:'+str(x) for x in (.25,.6,.85,1.25)]+['rsi:'+str(x) for x in (0,5,10,15)]+['wick:'+str(x) for x in (.3,.4,.5,.6)]+['ratio:'+str(x) for x in (.4,.6,.8)]+['combo:'+str(v)+':'+str(b) for v in (1.25,1.5,2.) for b in (.5,.75,1.)]
+        extra=list(dict.fromkeys((m,r,.25,2.,primary) for m in methods for r in extra_rules if (m,r,.25,2.,primary) not in base))
+        for i,cfg in enumerate(extra):
+            report(f'{p} | targeted refinement',i,len(extra),True)
+            train.append(evaluate(p,side,cfg,0))
+        # Learn only from training baseline outcomes; even small samples get diagnostics.
+        for seed in unique([r for r in train if r['rule']=='none' and r['closed']>0])[:4]:
+            ledger=pd.read_csv(path/'checkpoints'/seed['configuration_id']/'trades.csv')
+            tests={'ema50':(side*ledger.ema50_distance>0)&(side*ledger.ema50_slope>0),'ema200':side*ledger.ema200_distance>0,'rsi rising':side*ledger.rsi_change>0,'macd aligned':side*ledger.macd_hist>0,'ema50 volume':(side*ledger.ema50_distance>0)&(side*ledger.ema50_slope>0)&(ledger.rvol>=1.5),'ema50 structure':(side*ledger.ema50_distance>0)&(side*ledger.ema50_slope>0)&ledger.regime.eq('BULL' if side==1 else 'BEAR')}
+            for rule,mask in tests.items():
+                check_cancel()
+                win=ledger.outcome.eq('WIN'); lose=ledger.outcome.eq('LOSS')
+                kept_w=int((mask&win).sum()); kept_l=int((mask&lose).sum())
+                candidate=evaluate(p,side,(seed['method'],rule,.25,2.,primary),0)
+                train.append(candidate)
+                diagnostics.append(dict(pattern=p,side=seed['side'],timeframe=tf,method=seed['method'],baseline_id=seed['configuration_id'],candidate_id=candidate['configuration_id'],rule=rule,baseline_wins=int(win.sum()),baseline_losses=int(lose.sum()),baseline_wins_retained=kept_w,baseline_losses_retained=kept_l,baseline_closed=seed['closed'],candidate_closed=candidate['closed'],baseline_win_rate=100*seed['wins']/max(1,seed['closed']),candidate_win_rate=100*candidate['wins']/max(1,candidate['closed']),baseline_net_r=seed['net_r'],candidate_net_r=candidate['net_r']))
+        atomic(path/'v70_learning_comparison.csv',pd.DataFrame(diagnostics).to_csv(index=False))
+        candidates=unique([r for r in train if viable(r,20)])[:5]
+        valid=[]
+        for r in candidates:
+            check_cancel(); valid.append(evaluate(p,side,cfg_of(r),1))
+        qualified=[r for r in valid if viable(r,20)]
+        if qualified:
+            chosen=max(qualified,key=rank)
+            final=evaluate(p,side,cfg_of(chosen),2)
+            state='Passed holdout screen' if viable(final,50) else 'Insufficient sample' if final['closed']<50 else 'Rejected holdout'
+            winners.append(dict(final,decision=state))
+        else:
+            winners.append(dict(pattern=p,side='BUY' if side==1 else 'SELL',timeframe=tf,decision='Insufficient sample' if max(r['closed'] for r in train)<20 else 'Rejected screening'))
+        # Preserve matched configuration validation results, not only best-of-stage summaries.
+        for vr in valid:
+            tr=next(r for r in train if cfg_of(r)==cfg_of(vr))
+            vr['matched_training_id']=tr['configuration_id']
+            vr['matched_training_win_rate']=100*tr['wins']/max(1,tr['closed'])
+            vr['matched_validation_win_rate']=100*vr['wins']/max(1,vr['closed'])
+        best_train=max([r for r in train if r['closed']>=20] or train,key=rank)
+        best_valid=chosen if qualified else max(valid,key=rank) if valid else {}
+        baseline=next(r for r in train if r['method']==best_train['method'] and r['rule']=='none')
+        winners[-1].update(baseline_training_win_rate=100*baseline['wins']/max(1,baseline['closed']),best_training_win_rate=100*best_train['wins']/max(1,best_train['closed']),best_validation_win_rate=100*best_valid.get('wins',0)/max(1,best_valid.get('closed',0)),training_candidates=len(candidates),validation_candidates=len(valid),validation_passed=len(qualified),best_training_id=best_train['configuration_id'],best_training_net_r=best_train['net_r'],best_training_closed=best_train['closed'],best_training_pf=best_train['profit_factor'],best_validation_id=best_valid.get('configuration_id'),best_validation_net_r=best_valid.get('net_r'),best_validation_closed=best_valid.get('closed'),best_validation_pf=best_valid.get('profit_factor'),reason=('Holdout evaluated' if qualified else 'No training candidate met 20 trades and 50% win rate' if not candidates else 'No shortlisted candidate met validation thresholds'))
+        if candidates and not qualified:
+            winners[-1]['decision']='Insufficient validation sample' if max(r['closed'] for r in valid)<20 else 'Rejected validation'
+        if winners[-1]['decision']=='Insufficient sample':
+            best=max(train,key=lambda r:(r['closed'],r['net_r']))
+            winners[-1].update(max_closed=best['closed'],observed_net_r=best['net_r'])
+        flush(); progress.progress((k+1)/len(groups))
+        report(f'Completed pattern-direction groups',k+1,len(groups),True)
+        st.dataframe(pd.DataFrame(winners[-1:]),hide_index=True)
+        # Keep at most one pattern's simulation cache in memory.
+        if k+1==len(groups) or groups[k+1][0]!=p: cache.clear()
+    for p in universe:
+        if p not in patterns:
+            for side in ('BUY','SELL'): winners.append(dict(pattern=p,side=side,timeframe=tf,decision='No eligible formations',max_closed=0))
+    flush()
+    st.dataframe(pd.DataFrame(winners),hide_index=True)
+    st.download_button('Download V7.0 selected configurations',pd.DataFrame(winners).to_csv(index=False),'v70_selected.csv',key='v70_'+tf)
+    st.caption('Bounded sequential pilot. 60/20/20 chronological splits, independent positions per split. Final holdout is only genuinely unseen if never previously inspected. Screening is not live approval. No forced profitability.')

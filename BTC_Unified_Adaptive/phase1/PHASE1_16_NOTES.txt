@@ -1,0 +1,2 @@
+
+Phase 1.16: experimental reversal evidence retention, range candidate, warmup sensitivity, independent direction review. Phase 2 locked.

@@ -1,0 +1,1 @@
+Phase 1.14 experimental correction: separate trend and leg; close-based invalidation; provisional parent envelope; preserve prior reports. Synthetic tests passed. Historical replay exceeded execution timeout; independent labels pending; Phase 2 locked.

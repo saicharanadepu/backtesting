@@ -1,0 +1,4 @@
+minutes,bars,first,last,HTF_available,future_HTF,trend_Dow_conflicts,trend,movement,range
+240,540,2025-01-01 04:00:00+00:00,2025-04-01 00:00:00+00:00,0,0,0,bearish,bearish_pullback,trend_pause
+60,2160,2025-01-01 01:00:00+00:00,2025-04-01 00:00:00+00:00,2157,0,195,bearish,bearish_pullback,trend_pause
+15,8640,2025-01-01 00:15:00+00:00,2025-04-01 00:00:00+00:00,8637,0,380,bullish,post_reversal_bullish_pullback,no_range_evidence

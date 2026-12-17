@@ -116,3 +116,7 @@ MI-END-01 forced-flow event response versus matched ordinary volatility; MI-END-
 32 new text pages, one visual, final chapter and conclusion text endings reached, zero newly certified complete books/chapters. Earlier reported gaps 16,34,60,106,120,144,158,160,216 and visual coverage remain; repository has discontinuous verified batches. Original 52 hypotheses not reconciled. Inventory 51 candidates, 2 complete short documents, 2 partial, 47 unverified. Next: resolve missing pages by direct rendering and reconcile earlier notes; then next source.
 
 [Final batch notes](market-indicators-2026-12-17-pages-226-257.md)
+
+
+### Dec 17 — Chapter 2 visual re-audit
+Physical pages 35–40 re-read; Figure 2.1 (36) and Table 2.1 (40) visually inspected. Volatility clusters can occur at capitulation lows or mature trend tops; direction requires independent structure and participation confirmation. Broad-market selling followed by aggressive buying is a candidate reversal sequence, not a universal rule. Historical equity breadth thresholds cannot be transferred directly to BTC. Test causal normalized return exceedance frequency and aggressive-volume reversal against frozen baseline; invalidate on structural failure, include costs and unseen regimes. No new unique hypothesis IDs assigned pending reconciliation. Images unavailable for 35,37,38,39. Prior reported endpoint 257 remains uncertified; no new book completion.

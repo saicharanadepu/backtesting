@@ -1,0 +1,3 @@
+V001 recovered adaptive replay. Run RUN.cmd or python replay.py --engine engine.zip --replay replay_data.zip --out results. Python 3.13.5. Install requirements first. Data 2020–2022; nine results reproduced. Drawdown from trade equity, not portfolio mark-to-market. Causality not independently audited. No freeze. Do not publish historical input without checking redistribution rights.
+
+Checkpoint distribution: raw historical input and demo candles excluded. Supply the original replay_data.zip locally at V001/replay_data.zip. V001/engine.zip contains the saved locked-engine source and existing configuration manifests only; no new strategy freeze is performed. Reports are the saved experimental results, not a new validation.

@@ -1,0 +1,83 @@
+{
+  "status": "Development candidates locked for chronological validation only; not production-approved",
+  "development_period": "2020-01-01 to 2022-12-31 UTC",
+  "shared": {
+    "market": "BTCUSDT USD-M",
+    "direction_timeframes": [
+      240,
+      60
+    ],
+    "pattern_minutes": 15,
+    "entry_minutes": 5,
+    "initial_equity_usdt": 10000,
+    "risk_fraction": 0.01,
+    "max_notional_equity_multiple": 1,
+    "stop_buffer_atr15": 0.25,
+    "max_initial_stop_fraction": 0.05,
+    "fee_per_side_bps": 5,
+    "slippage_per_side_bps": 2,
+    "target_r": 2,
+    "hold_and_setup_timeout_minutes": 750
+  },
+  "configurations": {
+    "BF-L01": {
+      "pattern": "Bull Flag Continuation",
+      "side": "long",
+      "entry": "edge_adaptive",
+      "strong_breakout": "15m body >= 0.5 ATR15; close in top 30% of range; RVOL >= 1.2 of prior 20 median; otherwise first 5m consolidation-ceiling retest",
+      "trail": [
+        [
+          1,
+          0
+        ],
+        [
+          1.5,
+          0.5
+        ]
+      ]
+    },
+    "BEF-L01": {
+      "pattern": "Bear Flag Continuation",
+      "side": "short",
+      "entry": "formation_rejection_earlier_trail",
+      "confirmation": "5m formation floor breakdown then first bearish rejection retest closing in lower half",
+      "trail": [
+        [
+          0.75,
+          0
+        ],
+        [
+          1.25,
+          0.5
+        ]
+      ]
+    },
+    "DB-L01": {
+      "pattern": "Double Bottom",
+      "side": "long",
+      "entry": "rvol_momentum_exit",
+      "confirmation": "5m neckline breakout RVOL >= 1.2 vs previous 20 median, first closed retest",
+      "trail": [
+        [
+          1,
+          0
+        ],
+        [
+          1.5,
+          0.5
+        ]
+      ],
+      "momentum_exit": "after favorable excursion >= 0.5R, 15m close below previous 15m low and estimated net P&L nonnegative; next-open exit"
+    }
+  },
+  "sha256": {
+    "bull_locked.py": "a84439c7e16b5d27447471b5ec9eed02c2b8c49b643457319068bbb3822633ea",
+    "bear_locked.py": "1be2d677ab2d440b9202c9dd9f1821787c677307194eb5ce2b47b5e92afacfcc",
+    "bottom_locked.py": "2fb86bb68db812a80eb00f122a96ab4d6711ebfb69abe9d39e173e881a123088",
+    "candidate_registry.py": "772328210c0ac58fcbc8614eb81b4ed57e6a66f0b8ebce68f73cc0303712a88e",
+    "phase3/phase301.py": "8d1b6191700ee6c3bd8e9686787ac34687e496bf70834f758db99c92760e73c9",
+    "phase2/stage.py": "c965ce906cd140a16b4ff3ff465868068df095ab87f44adb00dbdada2a4b41be",
+    "phase2/local_pattern_geometry.py": "521a742d528ac72d7c41b647d705f84ffb2ce707d85c289f6cc0f38d7a0f3991",
+    "locked_retest.py": "24f0a1ec6b5251ad065fdd9c01836365c4958f5323f0839a61c86f4677160b17"
+  }
+}

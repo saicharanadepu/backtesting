@@ -1,0 +1,1 @@
+PASS: 524 signals, independent latest-closed snapshot lookup and all three gate decisions; upstream Phase 1 exports assumed causal.

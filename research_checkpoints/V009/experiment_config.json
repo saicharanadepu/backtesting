@@ -1,0 +1,14 @@
+{
+ "version":"V009", "parent":"V008", "status":"experimental; not frozen",
+ "controls":"72 V008 configurations",
+ "new_variants":"3 patterns x 3 signal-time Phase 1 filters x 2 exit policies",
+ "inputs":"completed exported 60m/240m trend, Dow, conflict172, movement and range_state; latest snapshot no more than timeframe minus one minute old",
+ "nonconflict":"valid trend/Dow on both frames; no opposition or conflict172",
+ "direction":"nonconflict plus 1h trend aligned; flags additionally require 4h trend aligned",
+ "lifecycle":"direction plus no independent range/break pending in either timeframe; flags aligned pullback/recovery/trend/continuation or trend pause; Double Bottom bullish recovery/confirmed reversal/continuation/trend",
+ "watch_exit":"Bull Flag V006 momentum; Bear Flag and Double Bottom V008 EMA stack+momentum",
+ "baseline_exit":"unchanged historical baseline including its existing timeout behavior; watch retains adaptive no fixed timeout approach",
+ "risk":"same original 10000 USDT separate accounts, 1% per-trade risk, 5bps fee and 2bps slippage",
+ "sample":"2020-2022 development data, not independent validation",
+ "raw_data":"local only"
+}

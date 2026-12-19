@@ -1,0 +1,5 @@
+PASS: 72 exact V008 trade-row regressions and three unchanged Supertrend rejected-signal reports.
+PASS: 90 configurations reconcile to trades, P&L, win rate, PF, equity, drawdown and annual results.
+PASS: 18 new configurations contain only eligible signal IDs; rejected-signal counts reconcile.
+PASS: 22 helper unit tests.
+Same development sample, not an independent validation or freeze.

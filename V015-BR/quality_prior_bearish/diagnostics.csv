@@ -1,0 +1,17 @@
+config,direction,confirmation,no_entry,invalid,prior,volume,false_break
+breakdown__none__fixed_2r,15,0,35,0,247,0,0
+breakdown__none__adaptive_structure,15,0,35,0,247,0,0
+breakdown__supertrend__fixed_2r,15,0,35,0,247,0,0
+breakdown__supertrend__adaptive_structure,15,0,35,0,247,0,0
+breakdown__atr_normal__fixed_2r,15,3,38,0,247,0,0
+breakdown__atr_normal__adaptive_structure,15,3,38,0,247,0,0
+breakdown__adaptive_confirm__fixed_2r,15,1,36,0,247,0,0
+breakdown__adaptive_confirm__adaptive_structure,15,1,36,0,247,0,0
+retest__none__fixed_2r,15,0,36,0,247,0,0
+retest__none__adaptive_structure,15,0,36,0,247,0,0
+retest__supertrend__fixed_2r,15,0,36,0,247,0,0
+retest__supertrend__adaptive_structure,15,0,36,0,247,0,0
+retest__atr_normal__fixed_2r,15,2,38,0,247,0,0
+retest__atr_normal__adaptive_structure,15,2,38,0,247,0,0
+retest__adaptive_confirm__fixed_2r,15,1,37,0,247,0,0
+retest__adaptive_confirm__adaptive_structure,15,1,37,0,247,0,0

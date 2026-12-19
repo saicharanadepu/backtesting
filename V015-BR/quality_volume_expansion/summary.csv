@@ -1,0 +1,17 @@
+config,entry,gate,exit,patterns,qualified,trades,skips,net_usdt,win_rate,profit_factor,closed_drawdown_pct,upgrades
+breakdown__none__fixed_2r,breakdown,none,fixed_2r,289,10,9,1,30.91839883552783,0.5555555555555556,1.0941776794760585,1.6756685665196613,0
+breakdown__none__adaptive_structure,breakdown,none,adaptive_structure,289,10,9,1,30.91839883552783,0.5555555555555556,1.0941776794760585,1.6756685665196613,0
+breakdown__supertrend__fixed_2r,breakdown,supertrend,fixed_2r,289,6,5,1,35.60272940525731,0.6,1.211049852889945,1.6756685665196613,0
+breakdown__supertrend__adaptive_structure,breakdown,supertrend,adaptive_structure,289,6,5,1,35.60272940525731,0.6,1.211049852889945,1.6756685665196613,0
+breakdown__atr_normal__fixed_2r,breakdown,atr_normal,fixed_2r,289,5,5,0,222.3674950873314,0.8,4.369973305534227,0.6505012077022587,0
+breakdown__atr_normal__adaptive_structure,breakdown,atr_normal,adaptive_structure,289,5,5,0,222.3674950873314,0.8,4.369973305534227,0.6505012077022587,0
+breakdown__adaptive_confirm__fixed_2r,breakdown,adaptive_confirm,fixed_2r,289,3,2,1,138.46817135074474,1.0,,0.0,0
+breakdown__adaptive_confirm__adaptive_structure,breakdown,adaptive_confirm,adaptive_structure,289,3,2,1,138.46817135074474,1.0,,0.0,0
+retest__none__fixed_2r,retest,none,fixed_2r,289,8,8,0,-50.02911524808686,0.5,0.8399621570455484,1.531008668978029,0
+retest__none__adaptive_structure,retest,none,adaptive_structure,289,8,8,0,-50.02911524808686,0.5,0.8399621570455484,1.531008668978029,0
+retest__supertrend__fixed_2r,retest,supertrend,fixed_2r,289,7,7,0,0.7629918053168794,0.5714285714285714,1.002914229924516,1.531008668978029,0
+retest__supertrend__adaptive_structure,retest,supertrend,adaptive_structure,289,7,7,0,0.7629918053168794,0.5714285714285714,1.002914229924516,1.531008668978029,0
+retest__atr_normal__fixed_2r,retest,atr_normal,fixed_2r,289,5,5,0,19.83505320122756,0.6,1.1250725041457383,1.070613622963057,0
+retest__atr_normal__adaptive_structure,retest,atr_normal,adaptive_structure,289,5,5,0,19.83505320122756,0.6,1.1250725041457383,1.070613622963057,0
+retest__adaptive_confirm__fixed_2r,retest,adaptive_confirm,fixed_2r,289,4,4,0,88.57627728792374,0.75,1.8153676567135935,1.070613622963057,0
+retest__adaptive_confirm__adaptive_structure,retest,adaptive_confirm,adaptive_structure,289,4,4,0,88.57627728792374,0.75,1.8153676567135935,1.070613622963057,0

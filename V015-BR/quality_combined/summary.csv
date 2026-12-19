@@ -1,0 +1,17 @@
+config,entry,gate,exit,patterns,qualified,trades,skips,net_usdt,win_rate,profit_factor,closed_drawdown_pct,upgrades
+breakdown__none__fixed_2r,breakdown,none,fixed_2r,289,1,0,1,0,,,0.0,0
+breakdown__none__adaptive_structure,breakdown,none,adaptive_structure,289,1,0,1,0,,,0.0,0
+breakdown__supertrend__fixed_2r,breakdown,supertrend,fixed_2r,289,1,0,1,0,,,0.0,0
+breakdown__supertrend__adaptive_structure,breakdown,supertrend,adaptive_structure,289,1,0,1,0,,,0.0,0
+breakdown__atr_normal__fixed_2r,breakdown,atr_normal,fixed_2r,289,0,0,0,0,,,0.0,0
+breakdown__atr_normal__adaptive_structure,breakdown,atr_normal,adaptive_structure,289,0,0,0,0,,,0.0,0
+breakdown__adaptive_confirm__fixed_2r,breakdown,adaptive_confirm,fixed_2r,289,1,0,1,0,,,0.0,0
+breakdown__adaptive_confirm__adaptive_structure,breakdown,adaptive_confirm,adaptive_structure,289,1,0,1,0,,,0.0,0
+retest__none__fixed_2r,retest,none,fixed_2r,289,0,0,0,0,,,0.0,0
+retest__none__adaptive_structure,retest,none,adaptive_structure,289,0,0,0,0,,,0.0,0
+retest__supertrend__fixed_2r,retest,supertrend,fixed_2r,289,0,0,0,0,,,0.0,0
+retest__supertrend__adaptive_structure,retest,supertrend,adaptive_structure,289,0,0,0,0,,,0.0,0
+retest__atr_normal__fixed_2r,retest,atr_normal,fixed_2r,289,0,0,0,0,,,0.0,0
+retest__atr_normal__adaptive_structure,retest,atr_normal,adaptive_structure,289,0,0,0,0,,,0.0,0
+retest__adaptive_confirm__fixed_2r,retest,adaptive_confirm,fixed_2r,289,0,0,0,0,,,0.0,0
+retest__adaptive_confirm__adaptive_structure,retest,adaptive_confirm,adaptive_structure,289,0,0,0,0,,,0.0,0

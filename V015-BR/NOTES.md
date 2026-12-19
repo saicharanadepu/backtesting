@@ -24,3 +24,13 @@ python replay_measured_target.py --replay PRIVATE_REPLAY --out NEW_V018
 No production action. The archived raw data and generated trade ledgers stay local; aggregate results, code and comparison notes are published.
 
 V018: all 102 repeated strategy-trade rows had bearish 1h and 4h context at entry.
+
+## V019 — isolated entry-quality tests
+80 executions, including 16 exact reproducibility controls and 64 new comparisons; 386 distinct experimental identities across V015–V019, 402 executions including V019 controls. All original strategy and Phase 1/2 rules preserved. Original measured-target control reproduced exactly.
+
+* Prior trend: require bearish 1H state at formation start and a negative move during the immediately preceding interval of the same duration as the rectangle. Improved 2/16, worsened 14/16; maximum profit +65.77 with only one trade. Do not adopt universally.
+* Volume: require formation median 5m volume <= preceding equal-duration median and breakdown volume >=1.2x median formation volume (inherited RVOL threshold). Improved 0/16, worsened 12/16, equal 4/16. Do not enforce universally.
+* False-break rejection: direct breakdown waits for the next completed 5m candle to remain below support and close lower than the first breakdown, preserving strict HTF/confirmation at entry; retest rejects any close back above support and requires a bearish rejection candle. Improved 8/16, worsened 8/16. Retest +72.95 to +201.83 USDT (8 to 3 trades) with Supertrend, while ATR-normal breakdown +222.37 to +95.34 USDT. Pattern-specific challenger only; tiny sample.
+* Combined all three: 0 trades across all 16 configurations. Reject combined blanket filter.
+* 270 repeated trade-ledger rows for the 80 executions all passed strict bearish 1H/4H at entry. No new principle frozen; no production promotion.
+* Run: python replay_entry_quality.py --replay PRIVATE_REPLAY --policy {control,prior_bearish,volume_expansion,false_break_rejection,combined} --out NEW_REPORT

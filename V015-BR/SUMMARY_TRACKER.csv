@@ -1,0 +1,10 @@
+study,executions,new_configurations,positive,best_config,best_net_usdt,best_trades,best_win_rate,best_closed_dd_pct,decision
+V015,90,90,18,breakdown__atr_normal__fixed_2r,165.65565855782145,5,0.6,0.9648323286827742,research only
+V016,200,200,24,displacement__atr_high_watch,195.39232515382656,1,1.0,0.0,research only
+V017,16,16,2,breakdown__atr_normal__fixed_2r,113.2568645990974,6,0.5,1.7708652062166874,retain original stop
+V018,16,16,16,breakdown__atr_normal__fixed_2r,222.3674950873314,5,0.8,0.6505012077022587,measured target challenger
+V019-control,16,0,16,breakdown__atr_normal__fixed_2r,222.3674950873314,5,0.8,0.6505012077022587,control replay
+V019-prior_bearish,16,16,8,breakdown__atr_normal__fixed_2r,65.76848320568592,1,1.0,0.0,reject universal filter
+V019-volume_expansion,16,16,14,breakdown__atr_normal__fixed_2r,222.3674950873314,5,0.8,0.6505012077022587,reject universal filter
+V019-false_break_rejection,16,16,16,retest__none__fixed_2r,201.82661197741805,3,1.0,0.0,retest-specific challenger
+V019-combined,16,16,0,breakdown__none__fixed_2r,0.0,0,,0.0,reject universal filter

@@ -1,0 +1,17 @@
+config,entry,gate,exit,patterns,qualified,trades,skips,net_usdt,win_rate,profit_factor,closed_drawdown_pct,upgrades
+breakdown__none__fixed_2r,breakdown,none,fixed_2r,289,9,7,2,8.123164456376614,0.5714285714285714,1.0360308267436815,1.6239262834525925,0
+breakdown__none__adaptive_structure,breakdown,none,adaptive_structure,289,9,7,2,8.123164456376614,0.5714285714285714,1.0360308267436815,1.6239262834525925,0
+breakdown__supertrend__fixed_2r,breakdown,supertrend,fixed_2r,289,6,4,2,134.64480253480377,0.75,3.0310100443381454,0.6585272618115257,0
+breakdown__supertrend__adaptive_structure,breakdown,supertrend,adaptive_structure,289,6,4,2,134.64480253480377,0.75,3.0310100443381454,0.6585272618115257,0
+breakdown__atr_normal__fixed_2r,breakdown,atr_normal,fixed_2r,289,4,4,0,95.33680155388296,0.75,2.433333393371635,0.6585272618115257,0
+breakdown__atr_normal__adaptive_structure,breakdown,atr_normal,adaptive_structure,289,4,4,0,95.33680155388296,0.75,2.433333393371635,0.6585272618115257,0
+breakdown__adaptive_confirm__fixed_2r,breakdown,adaptive_confirm,fixed_2r,289,4,2,2,133.84306011301592,1.0,,0.0,0
+breakdown__adaptive_confirm__adaptive_structure,breakdown,adaptive_confirm,adaptive_structure,289,4,2,2,133.84306011301592,1.0,,0.0,0
+retest__none__fixed_2r,retest,none,fixed_2r,289,3,3,0,201.82661197741803,1.0,,0.0,0
+retest__none__adaptive_structure,retest,none,adaptive_structure,289,3,3,0,201.82661197741803,1.0,,0.0,0
+retest__supertrend__fixed_2r,retest,supertrend,fixed_2r,289,3,3,0,201.82661197741803,1.0,,0.0,0
+retest__supertrend__adaptive_structure,retest,supertrend,adaptive_structure,289,3,3,0,201.82661197741803,1.0,,0.0,0
+retest__atr_normal__fixed_2r,retest,atr_normal,fixed_2r,289,2,2,0,128.71572336258103,1.0,,0.0,0
+retest__atr_normal__adaptive_structure,retest,atr_normal,adaptive_structure,289,2,2,0,128.71572336258103,1.0,,0.0,0
+retest__adaptive_confirm__fixed_2r,retest,adaptive_confirm,fixed_2r,289,2,2,0,133.84306011301592,1.0,,0.0,0
+retest__adaptive_confirm__adaptive_structure,retest,adaptive_confirm,adaptive_structure,289,2,2,0,133.84306011301592,1.0,,0.0,0

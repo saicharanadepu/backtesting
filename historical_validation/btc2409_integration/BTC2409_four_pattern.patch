@@ -1,0 +1,48 @@
+--- a/crypto_strategy_backtesting_parallel.py
++++ b/crypto_strategy_backtesting_parallel.py
+@@ -281,11 +281,15 @@
+     if Path(research_menu.__file__).resolve() != Path(__file__).resolve().with_name("research_menu.py") or getattr(research_menu, "CATALOG", None) != "V2.40.9 · Pattern strategy testing":
+         st.error("Mixed installation: the V2.40.9 research menu was not loaded from this application folder. Extract the entire ZIP into a fresh folder and restart Streamlit.")
+         return
+-    from research_menu import select, saved, REPORTS, UNIFIED, FORWARD, INTEGRATED, CATALOG
++    from research_menu import select, saved, REPORTS, UNIFIED, FORWARD, INTEGRATED, CATALOG, FOUR_PATTERN_VALIDATION
+     # Migrate the old radio value before the widget is created.
+     if st.session_state.get("studio_section") in ("V2.40 · Pattern research catalog","V2.40.1 · Pattern research catalog","V2.40.2 · Integrated strategy research","V2.40.4 · Pattern strategy testing"):
+         st.session_state["studio_section"] = CATALOG
+     mode_phase=select(st)
++    if mode_phase == FOUR_PATTERN_VALIDATION:
++        from four_pattern_validation_ui import render
++        render(st, choose_folder)
++        return
+     if mode_phase == CATALOG:
+         import research_catalog240
+         if Path(research_catalog240.__file__).resolve() != Path(__file__).resolve().with_name("research_catalog240.py") or getattr(research_catalog240, "UI_VERSION", None) != "2.40.9":
+--- a/research_menu.py
++++ b/research_menu.py
+@@ -15,12 +15,14 @@
+ STRICT='V2.34 · Bearish Breakdown and Momentum Expansion'
+ FLOW="V2.39 · B2 Order Flow"
+ CATALOG="V2.40.9 · Pattern strategy testing"
+-SECTIONS=[P1,P2,INTEGRATED,CATALOG,FLOW,RECOVERY,LAB,ADAPTIVE,EXPLAIN,STRICT,EARLY,P3,P4,WALK,CHARTS,OLD]
++FOUR_PATTERN_VALIDATION="Four-pattern historical validation"
++SECTIONS=[P1,P2,INTEGRATED,CATALOG,FLOW,RECOVERY,LAB,ADAPTIVE,EXPLAIN,STRICT,EARLY,P3,P4,WALK,CHARTS,OLD,FOUR_PATTERN_VALIDATION]
+ UNIFIED=PHASE1_TITLE
+ FORWARD='Historical walk-forward'
+ REPORTS='Recorded charts'
+ def select(st):
+     section=st.radio('Research menu',SECTIONS,index=SECTIONS.index(CATALOG),horizontal=True,key='studio_section')
++    if section==FOUR_PATTERN_VALIDATION: return FOUR_PATTERN_VALIDATION
+     if section==CATALOG: return CATALOG
+     if section==FLOW: return FLOW
+     if section==RECOVERY: return RECOVERY
+--- a/test_research_menu.py
++++ b/test_research_menu.py
+@@ -6,7 +6,7 @@
+ def test_menu():
+     st=MagicMock()
+     st.selectbox.side_effect=lambda name,choices,index=0,**kw:choices[index]
+-    expected={P1:UNIFIED,P2:'Recognition',INTEGRATED:INTEGRATED,CATALOG:CATALOG,FLOW:FLOW,RECOVERY:RECOVERY,LAB:LAB,ADAPTIVE:ADAPTIVE,EXPLAIN:EXPLAIN,STRICT:STRICT,EARLY:EARLY,P3:'Phase 3.07',P4:'Phase 3.04',WALK:FORWARD,CHARTS:REPORTS,OLD:'Phase 1.47'}
++    expected={P1:UNIFIED,P2:'Recognition',INTEGRATED:INTEGRATED,CATALOG:CATALOG,FLOW:FLOW,RECOVERY:RECOVERY,LAB:LAB,ADAPTIVE:ADAPTIVE,EXPLAIN:EXPLAIN,STRICT:STRICT,EARLY:EARLY,P3:'Phase 3.07',P4:'Phase 3.04',WALK:FORWARD,CHARTS:REPORTS,OLD:'Phase 1.47',FOUR_PATTERN_VALIDATION:FOUR_PATTERN_VALIDATION}
+     assert set(expected)==set(SECTIONS)
+     for section,start in expected.items():
+         st.radio.return_value=section

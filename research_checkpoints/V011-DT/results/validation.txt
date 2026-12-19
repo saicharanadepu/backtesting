@@ -1,0 +1,2 @@
+PASS: Phase 1 snapshots reconcile for 2327 Phase 2 Double Tops (15m/1h/4h); all 6128 Phase 3 ledger rows are causal IDs and bearish 1h/4h at entry.
+PASS: 90 ledger reconciliations; 3 exact original baseline trade regressions; 4 Supertrend prefix checks; timestamp join and non-overlap checks.

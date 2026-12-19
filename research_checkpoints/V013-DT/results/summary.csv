@@ -1,0 +1,5 @@
+config,entry,variant,patterns,raw_signals,supertrend_signals,qualified,trades,net_usdt,win_rate,profit_factor,closed_drawdown_pct,upgrades
+breakdown__baseline,breakdown,baseline,2327,242,126,126,94,-327.27257772311617,0.40425531914893614,0.9345930103207472,11.377232819265714,0
+breakdown__regime_nonconflict_baseline,breakdown,regime_nonconflict_baseline,2327,242,126,98,70,341.6229725370305,0.42857142857142855,1.0931578727072844,8.155126108018862,0
+breakdown__atr_normal_baseline,breakdown,atr_normal_baseline,2327,242,126,55,45,156.23084993941134,0.4444444444444444,1.0648684097207797,5.654659497337066,0
+breakdown__atr_dual_baseline,breakdown,atr_dual_baseline,2327,242,126,71,54,77.86001242052852,0.42592592592592593,1.0276368408542575,6.042607220077311,0

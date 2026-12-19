@@ -1,0 +1,13 @@
+config,year,trades,net_usdt
+breakdown__baseline,2020,9,-233.8974977472355
+breakdown__baseline,2021,49,379.5908579778743
+breakdown__baseline,2022,36,-472.96593795375503
+breakdown__regime_nonconflict_baseline,2020,9,-233.8974977472355
+breakdown__regime_nonconflict_baseline,2021,31,745.5770518268595
+breakdown__regime_nonconflict_baseline,2022,30,-170.05658154259353
+breakdown__atr_normal_baseline,2020,7,-176.3406078389287
+breakdown__atr_normal_baseline,2021,24,617.9141830011183
+breakdown__atr_normal_baseline,2022,14,-285.3427252227782
+breakdown__atr_dual_baseline,2020,6,-71.39946809672433
+breakdown__atr_dual_baseline,2021,25,500.8804966156099
+breakdown__atr_dual_baseline,2022,23,-351.6210160983572

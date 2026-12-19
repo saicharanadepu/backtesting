@@ -1,0 +1,4 @@
+V002: 15m Supertrend entry filter, Wilder ATR(10), multiplier 3. Uses latest closed 15m candle at signal timestamp; unknown direction rejected. Original V001 simulator and exit behavior retained (including existing baseline timeout). Three active patterns only. Same 2020–2022 sample; not independent validation. Drawdown is closed-trade equity, not intratrade portfolio drawdown. No freeze.
+Run: python replay.py --engine ../V001/engine.zip --replay ../V001/replay_data.zip --out results
+
+Checkpoint distribution: raw historical input and demo candles excluded. Supply the original replay_data.zip locally at V001/replay_data.zip. V001/engine.zip contains the saved locked-engine source and existing configuration manifests only; no new strategy freeze is performed. Reports are the saved experimental results, not a new validation.

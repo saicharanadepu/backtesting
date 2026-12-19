@@ -1,0 +1,20 @@
+{
+  "status": "experimental; not frozen",
+  "base_engine": "../V001/engine.zip",
+  "base_candidate_configurations": "../V001/candidate_configurations.json",
+  "replay_input": "../V001/replay_data.zip (not committed)",
+  "supertrend": {
+    "timeframe_minutes": 15,
+    "atr_period": 10,
+    "atr_method": "Wilder",
+    "multiplier": 3,
+    "confirmation": "latest closed 15-minute candle at signal timestamp",
+    "unknown_direction": "reject"
+  },
+  "variants": [
+    "baseline",
+    "adaptive",
+    "watch"
+  ],
+  "source": "replay.py"
+}

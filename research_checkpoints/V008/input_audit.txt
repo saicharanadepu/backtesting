@@ -1,0 +1,1 @@
+PASS: 18 EMA recursive prefix comparisons, warm-up and closed-hour availability checked.

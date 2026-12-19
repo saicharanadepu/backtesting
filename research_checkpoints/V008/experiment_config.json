@@ -1,0 +1,21 @@
+{
+  "version": "V008",
+  "status": "experimental; not frozen",
+  "parent": "V007",
+  "controls": "all 19 V007 variants for each pattern",
+  "new_variants": {
+    "watch_ema20": "close vs 1h EMA20",
+    "watch_ema50": "close vs 1h EMA50",
+    "watch_ema200": "close vs 1h EMA200",
+    "watch_ema_stack": "directional close > EMA20 > EMA50 > EMA200 for long; inverse for short",
+    "watch_ema_stack_momentum": "directional EMA stack AND V006 momentum"
+  },
+  "ema": "complete-hour closes, recursive EWM adjust=False, min_periods equal to span, no centered or future windows; 59m freshness tolerance at 5m execution bar open",
+  "gate_applies": "watch admission, candidate 1h upgrade, original target hold; original pending invalidation unchanged",
+  "entry_and_exit": "V002 watch entry, costs, sizing, structural trailing and upgrade rule; new variants do not use extra V003/V005 stop tightening or strict extension",
+  "risk_reporting": "annual P&L by entry year, longest run of negative-P&L closed trades, expectancy in USDT, best-year P&L share of positive annual P&L",
+  "capital_usdt_per_candidate": 10000,
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "2020–2022 development sample, not independent or out-of-sample"
+}

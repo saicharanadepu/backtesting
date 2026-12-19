@@ -1,0 +1,5 @@
+PASS: 57 exact V007 original trade-row regressions and 3 rejected-signal reports.
+PASS: 246 summary rows reconcile to underlying trades, equity, P&L, win rate, profit factor and closed-trade drawdown.
+PASS: qualification event counts reconcile for 15 new configurations.
+PASS: 16 helper unit tests (see test.log).
+Same 2020–2022 development sample, not independent or out-of-sample validation. No freeze.

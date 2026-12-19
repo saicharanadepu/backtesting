@@ -1,0 +1,1 @@
+PASS: 524 signal timestamps, two independent closed-bar ATR ratio computations per signal and all five gate decisions.

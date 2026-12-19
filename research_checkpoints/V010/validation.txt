@@ -1,0 +1,5 @@
+PASS: 90 exact V009 trade-row regressions and six unchanged control decision reports.
+PASS: 120 configurations reconcile to trades, P&L, win rate, PF, equity, drawdown and annual results.
+PASS: 30 new configurations contain only eligible signal IDs; rejected-signal counts reconcile.
+PASS: 28 helper unit tests.
+Same development sample, not independent validation or freeze.

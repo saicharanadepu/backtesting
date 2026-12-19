@@ -1,0 +1,14 @@
+{
+ "version":"V010","parent":"V009","status":"experimental; not frozen",
+ "controls":"90 V009 configurations replayed",
+ "new_variants":"3 patterns x 5 ATR filters x 2 parent exit policies",
+ "atr":"simple mean of 14 true ranges / close, divided by median normalized ATR of preceding 24 hours (96 completed 15m or 24 completed 1h bars), excluding the current bar from median; full warm-up",
+ "low":"ratio15 < 0.8","normal":"0.8 <= ratio15 <= 1.25","high":"ratio15 > 1.25",
+ "pattern":"flags 0.8–1.5; double bottom 0.5–1.25",
+ "dual":"pattern band on both 15m and 1h ratios",
+ "parent":"Bull Flag and Double Bottom V009 nonconflict with baseline/watch exit; Bear Flag V008 baseline or EMA-stack-momentum watch without Phase 1 gate",
+ "signal_time":"most recent completed 15m/1h snapshot, no later than signal detection; fail closed for missing relevant ratios",
+ "risk":"unchanged separate 10,000 USDT accounts, 1% per-trade risk, 5 bps fee, 2 bps slippage; unchanged prior exit logic",
+ "sample":"2020–2022 development data; not out-of-sample",
+ "raw_data":"local only"
+}

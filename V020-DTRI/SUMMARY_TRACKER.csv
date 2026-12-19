@@ -1,0 +1,4 @@
+study,configurations,positive,negative,zero,best_config,net_usdt,trades,win_rate,closed_drawdown_pct,strict_context_trade_rows
+reports,90,22,64,4,displacement__ema_stack__fixed_2r,207.15758235368293,4,0.5,1.065447807592923,980
+inherited,200,24,174,2,early__atr_high_baseline,83.91231572150903,3,0.6666666666666666,1.0466269732733011,1937
+measured_target,90,6,80,4,breakdown__rvol__fixed_2r,44.63969056368877,4,0.5,1.6438052262594538,968

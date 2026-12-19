@@ -25,3 +25,6 @@ Detection counts are not independent setups, trade counts, or evidence of profit
 
 ## Traceability
 Review NOTES.md for rules, decisions, test windows, and reproduction commands. Summary and annual reports per run and entry_quality_comparison.csv hold metrics. No strategy promotion until unseen evaluation.
+
+### V023 addendum — context sensitivity
+32 additional configurations, consisting of two 16-comparison studies. In the isolated extension, 6 improved and 10 worsened; best matched ATR-normal breakdown increased from 5 to 10 trades and +222.37 to +257.86 USDT, with 70% vs 80% win rate. The stricter-Dow alternative produced 8 improvements and 8 declines. Cumulative: 418 distinct experimental configurations, 434 executions including repeat controls. Strict 1H/4H remains baseline; nonopposed 4H is a challenger, not approved. See NOTES.md and context_relax_comparison.csv.

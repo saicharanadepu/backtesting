@@ -1,0 +1,17 @@
+config,entry,gate,exit,patterns,qualified,trades,skips,net_usdt,win_rate,profit_factor,closed_drawdown_pct,upgrades
+breakdown__none__fixed_2r,breakdown,none,fixed_2r,289,31,18,13,205.3795497248376,0.6666666666666666,1.4874140200226638,1.6756685665196613,0
+breakdown__none__adaptive_structure,breakdown,none,adaptive_structure,289,31,18,13,205.3795497248376,0.6666666666666666,1.4874140200226638,1.6756685665196613,0
+breakdown__supertrend__fixed_2r,breakdown,supertrend,fixed_2r,289,16,11,5,-64.57534803999017,0.5454545454545454,0.8234944038943288,2.9274113366276278,0
+breakdown__supertrend__adaptive_structure,breakdown,supertrend,adaptive_structure,289,16,11,5,-64.57534803999017,0.5454545454545454,0.8234944038943288,2.9274113366276278,0
+breakdown__atr_normal__fixed_2r,breakdown,atr_normal,fixed_2r,289,15,10,5,257.86468949848154,0.7,2.5905084238897373,0.6505012077022587,0
+breakdown__atr_normal__adaptive_structure,breakdown,atr_normal,adaptive_structure,289,15,10,5,257.86468949848154,0.7,2.5905084238897373,0.6505012077022587,0
+breakdown__adaptive_confirm__fixed_2r,breakdown,adaptive_confirm,fixed_2r,289,12,7,5,23.031038652209745,0.5714285714285714,1.1156282011085348,1.503209277653783,0
+breakdown__adaptive_confirm__adaptive_structure,breakdown,adaptive_confirm,adaptive_structure,289,12,7,5,23.031038652209745,0.5714285714285714,1.1156282011085348,1.503209277653783,0
+retest__none__fixed_2r,retest,none,fixed_2r,289,30,17,13,147.0598117447273,0.6470588235294118,1.3677594277904563,1.531008668978029,0
+retest__none__adaptive_structure,retest,none,adaptive_structure,289,30,17,13,147.0598117447273,0.6470588235294118,1.3677594277904563,1.531008668978029,0
+retest__supertrend__fixed_2r,retest,supertrend,fixed_2r,289,17,12,5,20.92392478536729,0.5833333333333334,1.0601833198115898,2.014097199775744,0
+retest__supertrend__adaptive_structure,retest,supertrend,adaptive_structure,289,17,12,5,20.92392478536729,0.5833333333333334,1.0601833198115898,2.014097199775744,0
+retest__atr_normal__fixed_2r,retest,atr_normal,fixed_2r,289,13,8,5,157.72142195847377,0.625,2.122216039356031,0.5035727492313624,0
+retest__atr_normal__adaptive_structure,retest,atr_normal,adaptive_structure,289,13,8,5,157.72142195847377,0.625,2.122216039356031,0.5035727492313624,0
+retest__adaptive_confirm__fixed_2r,retest,adaptive_confirm,fixed_2r,289,13,8,5,96.59063079868054,0.625,1.4947243666786134,1.4831189178757698,0
+retest__adaptive_confirm__adaptive_structure,retest,adaptive_confirm,adaptive_structure,289,13,8,5,96.59063079868054,0.625,1.4947243666786134,1.4831189178757698,0

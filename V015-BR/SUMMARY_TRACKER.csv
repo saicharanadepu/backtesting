@@ -8,3 +8,5 @@ V019-prior_bearish,16,16,8,breakdown__atr_normal__fixed_2r,65.76848320568592,1,1
 V019-volume_expansion,16,16,14,breakdown__atr_normal__fixed_2r,222.3674950873314,5,0.8,0.6505012077022587,reject universal filter
 V019-false_break_rejection,16,16,16,retest__none__fixed_2r,201.82661197741805,3,1.0,0.0,retest-specific challenger
 V019-combined,16,16,0,breakdown__none__fixed_2r,0.0,0,,0.0,reject universal filter
+V023-isolated,16,16,10,breakdown__atr_normal__fixed_2r,257.86468949848154,10,0.7,0.6505012077022587,challenger only
+V023-all-Dow,16,16,14,breakdown__atr_normal__fixed_2r,257.86468949848154,10,0.7,0.6505012077022587,challenger only

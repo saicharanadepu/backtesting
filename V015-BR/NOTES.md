@@ -34,3 +34,9 @@ V018: all 102 repeated strategy-trade rows had bearish 1h and 4h context at entr
 * Combined all three: 0 trades across all 16 configurations. Reject combined blanket filter.
 * 270 repeated trade-ledger rows for the 80 executions all passed strict bearish 1H/4H at entry. No new principle frozen; no production promotion.
 * Run: python replay_entry_quality.py --replay PRIVATE_REPLAY --policy {control,prior_bearish,volume_expansion,false_break_rejection,combined} --out NEW_REPORT
+
+## V023 — rectangle Phase-1 context sensitivity
+Two 16-configuration matched experiments, retaining measured target and original stop.
+* Isolated extension: keep every strict 1H/4H bearish opportunity; additionally permit 4H transitional/sideways only when its Dow is not bullish, and no conflict is present. Require bearish 1H. 6 better, 10 worse. ATR-normal breakdown +222.37 → +257.86 USDT, 5 → 10 trades, win rate 80% → 70%, closed equity drawdown 0.6505% unchanged. Candidate challenger only, tiny sample.
+* Alternative: require nonopposed Dow and no 4H conflict even for existing bearish 4H states; 8 better, 8 worse. This is not an isolated relaxation because it also restricts prior bearish states, so classify as exploratory. Best same +257.86 USDT/10 trades.
+* 32 new comparisons, 418 rectangle experimental identities and 434 executions including 16 control reruns. No freeze. Repeat using replay_context_relax.py or replay_context_relax_conflict_all.py.

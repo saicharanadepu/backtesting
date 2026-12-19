@@ -1,0 +1,19 @@
+{
+  "version": "V004",
+  "status": "experimental; not frozen",
+  "parent": "V003",
+  "entry": "V002 15m Supertrend ATR(10), multiplier 3, original pattern-direction and entry criteria",
+  "factorial": {
+    "watch_control": {"target_protection": false, "strict_extension": false},
+    "watch_protection": {"target_protection": true, "strict_extension": false},
+    "watch_extension": {"target_protection": false, "strict_extension": true},
+    "watch_both": {"target_protection": true, "strict_extension": true}
+  },
+  "target_protection": "V003 unchanged: original structural target touch while holding; 0.25 ATR15 buffer, effective next 5m bar, next-open exit if trigger close already crossed floor",
+  "strict_extension": "V003 unchanged: one-hour upgrade target must extend current target strictly",
+  "controls": "baseline and adaptive unchanged",
+  "capital_usdt_per_candidate": 10000,
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "2020–2022 development sample, not out-of-sample"
+}

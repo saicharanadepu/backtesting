@@ -1,0 +1,5 @@
+PASS: 12 exact trade-row regression comparisons: V002 baseline/adaptive/watch and V003 watch for three candidates.
+PASS: three V002 rejected-signal reports reproduced exactly.
+PASS: 45 saved/replayed summary rows reconcile to individual trades, P&L, equity, win rate, profit factor and closed-trade drawdown.
+PASS: 3 protection helper unit tests (see test.log).
+Same 2020–2022 development sample; not independent validation. Changes can alter holding time, later trade eligibility and compounding. No strategy freeze.

@@ -1,0 +1,8 @@
+test_invalid (test_protection.ProtectionTests.test_invalid) ... ok
+test_long (test_protection.ProtectionTests.test_long) ... ok
+test_short (test_protection.ProtectionTests.test_short) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.000s
+
+OK

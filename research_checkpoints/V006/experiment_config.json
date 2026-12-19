@@ -1,0 +1,22 @@
+{
+  "version": "V006",
+  "status": "experimental; not frozen",
+  "parent": "V005",
+  "entry": "V002 15m Supertrend ATR(10), multiplier 3, original candidate-specific entry rules",
+  "controls": "all ten V005 variants reproduced for each candidate",
+  "new_variants": {
+    "watch_structure": "structure gate only",
+    "watch_momentum": "momentum gate only",
+    "watch_qualified": "structure AND momentum",
+    "watch_confirmed_only": "structure AND momentum; no unconfirmed pattern watch; only qualifying upgrade before ordinary target"
+  },
+  "structure_gate": "1h trend and Dow direction and 4h trend all equal candidate side",
+  "momentum_gate": "latest closed 1h price above EMA20 and price three completed hourly bars earlier for long; inverse for short",
+  "as_of": "latest closed timestamps no later than 5m execution bar open; 59m/239m source freshness tolerances; missing or neutral direction fails selected gate",
+  "gate_applies": "new pending watch admission, actual 1h upgrade and decision to hold past 15m target; original pending invalidation unchanged",
+  "isolation": "new variants retain V002 watch exit and structural trailing, no extra V003/V005 stop tightening, no strict extension filter",
+  "capital_usdt_per_candidate": 10000,
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "2020–2022 development sample, not independent validation"
+}

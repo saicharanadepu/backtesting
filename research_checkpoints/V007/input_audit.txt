@@ -1,0 +1,1 @@
+PASS: 48 independent prefix checks of closed-candle VWAP and RVOL, including UTC reset; no later rows used.

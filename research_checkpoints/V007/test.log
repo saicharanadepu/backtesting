@@ -1,0 +1,18 @@
+test_invalid (test_protection.ProtectionTests.test_invalid) ... ok
+test_long (test_protection.ProtectionTests.test_long) ... ok
+test_short (test_protection.ProtectionTests.test_short) ... ok
+test_invalid_atr (test_volatility_trail.VolatilityTests.test_invalid_atr) ... ok
+test_long (test_volatility_trail.VolatilityTests.test_long) ... ok
+test_regime_bounds (test_volatility_trail.VolatilityTests.test_regime_bounds) ... ok
+test_short (test_volatility_trail.VolatilityTests.test_short) ... ok
+test_modes (test_upgrade_qualification.QualificationTests.test_modes) ... ok
+test_momentum (test_upgrade_qualification.QualificationTests.test_momentum) ... ok
+test_structure_long_short (test_upgrade_qualification.QualificationTests.test_structure_long_short) ... ok
+test_direction_and_session (test_volume_confirmation.VolumeTests.test_direction_and_session) ... ok
+test_rvol (test_volume_confirmation.VolumeTests.test_rvol) ... ok
+test_volume_modes (test_volume_confirmation.VolumeTests.test_volume_modes) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.000s
+
+OK

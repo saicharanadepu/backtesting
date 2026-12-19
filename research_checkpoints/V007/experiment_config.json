@@ -1,0 +1,24 @@
+{
+  "version": "V007",
+  "status": "experimental; not frozen",
+  "parent": "V006",
+  "entry": "V002 15m Supertrend ATR(10), multiplier 3, original candidate-specific entry rules",
+  "controls": "all fourteen V006 variants replayed for each pattern, including momentum-only",
+  "new_variants": {
+    "watch_vwap": "VWAP only",
+    "watch_rvol": "relative volume only",
+    "watch_vwap_momentum": "VWAP AND V006 momentum",
+    "watch_rvol_momentum": "relative volume AND V006 momentum",
+    "watch_all_volume_momentum": "VWAP AND relative volume AND V006 momentum"
+  },
+  "vwap": "UTC session 15m candle typical price (H+L+C)/3 volume-weighted cumulative average, session by candle open; latest closed 15m close must be on directional side of same-session VWAP; not tick VWAP",
+  "rvol": "latest completed 1h volume / median of preceding 20 completed 1h volumes, minimum 1.2",
+  "momentum": "V006 1h close relative to EMA20 and close three completed hourly bars ago",
+  "as_of": "only closes available at or before each 5m bar open; 14m and 59m freshness tolerances; no current-session candle at reset means VWAP gate fails",
+  "gate_applies": "new pending watch admission, actual 1h upgrade and original target hold; original pending invalidation unchanged",
+  "isolation": "new variants use V002 watch exit and structural trailing; no extra V003/V005 stop rules and no strict-extension gate",
+  "capital_usdt_per_candidate": 10000,
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "2020–2022 development sample, not independent validation"
+}

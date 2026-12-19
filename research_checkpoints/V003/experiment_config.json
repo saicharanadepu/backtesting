@@ -1,0 +1,17 @@
+{
+  "version": "V003",
+  "status": "experimental; not frozen",
+  "parent": "V002",
+  "entry": "V002 15m Supertrend ATR(10), multiplier 3; original directional entry logic",
+  "baseline_and_adaptive": "V002 controls unchanged",
+  "watch": {
+    "profit_protection_trigger": "initial 15m structural target touched while in watch or upgraded state",
+    "profit_protection_buffer_atr15": 0.25,
+    "activation": "following 5-minute bar only; gap stop filled at adverse open; close beyond floor exits next open",
+    "upgrade_rule": "1h target must strictly extend current target",
+    "timeout": "no fixed hold timeout in watch callback; end of available data closes open position"
+  },
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "same development period, not out-of-sample; no strategy freeze"
+}

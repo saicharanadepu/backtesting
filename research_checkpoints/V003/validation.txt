@@ -1,0 +1,5 @@
+PASS: V002 vs V003 baseline/adaptive trade rows identical on all original columns (six comparisons).
+PASS: all three rejected-signal CSVs identical.
+PASS: all 27 summaries reconcile to trade count, P&L, win rate, equity and closed-trade maximum drawdown.
+PASS: 3 protection helper unit tests.
+LIMITATION: same development period; upstream structure/geometry not independently audited here. Two watch changes combined, not isolated. No strategy freeze.

@@ -1,0 +1,51 @@
+{
+  "status": "locked for historical validation only; not production approved",
+  "research_period": "2020-01-01 through 2022-12-31 UTC",
+  "source_commit": "a6a396dd27193f1d53ba492dc4d46978f8e7c400",
+  "capital_per_configuration_usdt": 10000,
+  "candidates": [
+    {
+      "pattern": "Bull Flag",
+      "candidate": "BF-L01",
+      "engine": "V010",
+      "variant": "regime_nonconflict_watch",
+      "development_trades": 68,
+      "development_profit": 2940.536826162203,
+      "development_win_rate": 0.45588235294117646,
+      "development_drawdown_pct": 6.730030445329249
+    },
+    {
+      "pattern": "Bear Flag",
+      "candidate": "BEF-L01",
+      "engine": "V010",
+      "variant": "baseline",
+      "development_trades": 43,
+      "development_profit": 1108.3740120333007,
+      "development_win_rate": 0.5348837209302325,
+      "development_drawdown_pct": 3.133784044113308
+    },
+    {
+      "pattern": "Double Bottom",
+      "candidate": "DB-L01",
+      "engine": "V010",
+      "variant": "regime_nonconflict_baseline",
+      "development_trades": 77,
+      "development_profit": 1762.3105014605555,
+      "development_win_rate": 0.7012987012987013,
+      "development_drawdown_pct": 4.561693845480342
+    },
+    {
+      "pattern": "Double Top",
+      "candidate": "DT-L01",
+      "engine": "V012-DT",
+      "entry": "breakdown",
+      "variant": "atr_dual_baseline",
+      "development_trades": 33,
+      "development_profit": 832.466731,
+      "development_win_rate": 0.5151515151515151,
+      "development_drawdown_pct": 3.443603
+    }
+  ],
+  "full_mode": "418 measured identities: 120 V010 inherited + 200 V012-DT + 90 V011-DT + 4 V013-DT + 4 V014-DT",
+  "validation_policy": "2023 selection relative to current checkpoint; 2024-2025 verify unchanged; 2026 only if genuinely untouched. If already inspected, choose fresh forward paper data instead. No automatic optimization, no production activation."
+}

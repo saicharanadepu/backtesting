@@ -1,0 +1,2 @@
+PASS: 4 configurations reconcile; 42 ledger entries have valid Phase 2 IDs and Phase 1 direction at entry; annual data, upgrades, non-overlap and closed-equity metrics reconcile.
+PASS: exact causal prior snapshots for 2327 candidates, 705 prior-bullish eligible; all 42 trade rows satisfy formation precondition.

@@ -1,0 +1,5 @@
+pattern,candidate,entry,variant,trades,net_usdt,win_rate,profit_factor,closed_drawdown_pct,shortlisted
+Bull Flag,BF-L01,locked,regime_nonconflict_watch,68,2940.536826162203,0.4558823529411764,1.7754908187090974,6.730030445329249,True
+Bear Flag,BEF-L01,locked,baseline,43,1108.3740120333007,0.5348837209302325,2.2322613962557067,3.133784044113308,True
+Double Bottom,DB-L01,locked,regime_nonconflict_baseline,77,1762.3105014605555,0.7012987012987013,1.710073785135141,4.561693845480342,True
+Double Top,DT-L01,breakdown,atr_dual_baseline,33,832.4667306459007,0.5151515151515151,1.5220892347418669,3.4436033402024724,True

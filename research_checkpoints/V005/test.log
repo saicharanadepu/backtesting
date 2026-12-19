@@ -1,0 +1,12 @@
+test_invalid (test_protection.ProtectionTests.test_invalid) ... ok
+test_long (test_protection.ProtectionTests.test_long) ... ok
+test_short (test_protection.ProtectionTests.test_short) ... ok
+test_invalid_atr (test_volatility_trail.VolatilityTests.test_invalid_atr) ... ok
+test_long (test_volatility_trail.VolatilityTests.test_long) ... ok
+test_regime_bounds (test_volatility_trail.VolatilityTests.test_regime_bounds) ... ok
+test_short (test_volatility_trail.VolatilityTests.test_short) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.000s
+
+OK

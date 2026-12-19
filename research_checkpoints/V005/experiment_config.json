@@ -1,0 +1,22 @@
+{
+  "version": "V005",
+  "status": "experimental; not frozen",
+  "parent": "V004",
+  "entry": "V002 15m Supertrend ATR(10), multiplier 3, original pattern direction and entry rules",
+  "controls": "all six V004 variants reproduced",
+  "new_variants": {
+    "watch_vol075": 0.75,
+    "watch_vol150": 1.5,
+    "watch_vol225": 2.25,
+    "watch_vol_regime": "clamp(1.5 * ATR15 / trailing ATR15 median, 0.75, 2.25)"
+  },
+  "trigger": "initial 15m structural target touched while continuing in watch or upgraded state",
+  "trailing_measure": "best favorable 5m closed price since trigger minus (long) or plus (short) multiplier * latest closed 15m ATR14",
+  "median": "96 closed 15m candles, minimum 24; fallback multiplier 1.5",
+  "stop_rule": "only tighten, only if on safe side of triggering close, effective next bar; original structural trailing remains active; gaps may worsen fills",
+  "isolation": "new variants use V002 upgrade rule (no strict extension) and replace V003 fixed initial-target protection; no change to filter, entry, position sizing, fees, slippage",
+  "capital_usdt_per_candidate": 10000,
+  "input": "../V001/replay_data.zip (local only)",
+  "engine": "../V001/engine.zip",
+  "validation": "2020–2022 development sample, not out-of-sample"
+}

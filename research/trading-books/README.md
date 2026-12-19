@@ -120,3 +120,10 @@ MI-END-01 forced-flow event response versus matched ordinary volatility; MI-END-
 
 ### Dec 17 — Chapter 2 visual re-audit
 Physical pages 35–40 re-read; Figure 2.1 (36) and Table 2.1 (40) visually inspected. Volatility clusters can occur at capitulation lows or mature trend tops; direction requires independent structure and participation confirmation. Broad-market selling followed by aggressive buying is a candidate reversal sequence, not a universal rule. Historical equity breadth thresholds cannot be transferred directly to BTC. Test causal normalized return exceedance frequency and aggressive-volume reversal against frozen baseline; invalidate on structural failure, include costs and unseen regimes. No new unique hypothesis IDs assigned pending reconciliation. Images unavailable for 35,37,38,39. Prior reported endpoint 257 remains uncertified; no new book completion.
+
+
+## Dec 19 — options chart audit
+
+Tracker has 51 candidate rows, 2 complete short documents, 2 partial, 47 unverified; unique count unknown. Tracker already records 226–257, so prior later reports of sequential reading are not new unique coverage. Earlier conversation reports blank pages 106/120/144/216, not independently reverified this run. Other gaps 16/34/60/158/160 and discontinuous text/visual coverage remain. Original 52 hypotheses not reconciled; no new certified hypotheses. Crypto tracker same path returned 404; no deletion or overwrite there. Next: figure 1.5 and chapter 2 figures 2.2–2.3, then remaining charts and gaps.
+
+13 text pages reread (27–33,35–40); three newly verified charts 1.4,1.6,1.7; figure 2.1 and table 2.1 rechecked. Zero new books or unique hypotheses. [Detailed notes](market-indicators-2026-12-19-options-audit.md)

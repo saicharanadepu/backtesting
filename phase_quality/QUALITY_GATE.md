@@ -1,0 +1,18 @@
+# Phase 1/2 recognition quality improvement — proposed acceptance standard
+The previous 8.5/10 and 7/10 were engineering opinions, not accuracy. Replace those with measurable gates. Preserve frozen Phase 1 V1.76 and already frozen bull flag, bear flag, double top configurations unchanged; improvements run as versioned research challengers. No production or real-money changes. Prioritize recognition before entry/trading P&L.
+
+## Proposed release gates, per pattern and timeframe
+- Independently reviewed chart labels, with predefined textbook geometry/lifecycle and causal earliest recognition time. Blind reviewers see price/context but not detector labels; ambiguous cases recorded separately, adjudicated or reported, never silently removed.
+- Precision >=90% and recall >=90% on independently labelled market windows, with 95% confidence intervals supplied. Target >=95% for the strongest maturity tier; do not promise 100%. Report denominators, ambiguity rate, inter-reviewer disagreement and delay distribution normalized by swing/formation duration. A detector-conditioned sample alone cannot measure recall.
+- At least 100 independently adjudicated detections and 100 actual opportunities per pattern in each release evaluation pool where feasible; low-count patterns remain provisional rather than extrapolate. Validate timeframes independently; no aggregate that conceals failing regimes.
+- Match unique formations one-to-one by pattern, side, comparable structural boundaries, and temporal intersection using a predeclared matching rubric. Record early/late/duplicate and missed separately. Check zero future timestamps, zero historical prefix revisions and no unresolved duplicate identity defects. Not all overlapping intervals are duplicates.
+- Development 2020–2023, frozen rules validation 2024–2025, final untouched 2026 through available date. Multi-timeframe 15m/5m and 60m/15m first; 4h/1h after confirming the adapter. No fixed candle-length patterns; volatility/structure normalized. Phase 1 trend/Dow disagreements independently adjudicated as true error or legitimate cross-scale difference.
+- Phase 3 entries, costs, risk, exits and trade expectancy are separate release criteria. The 90% target is recognition precision/recall, never a promised win rate.
+
+## First executed audit
+2020–2022 7,526 selected candidates from existing replay: bull flag 1,631, bear flag 1,341, double top 2,327, double bottom 2,227. All have valid time ordering and positive boundaries. Zero exact duplicate intervals with the same pattern, side and geometry. 103 repeated-boundary occurrences across flags, with 197 records belonging to overlapping same-geometry groups (89 bull, 108 bear); these are review candidates, not proven false duplicates. 144 candidate-only blind review cases sampled across four patterns and three years, 12 per cell. Market-window recall sampling and actual independent labels pending. Rectangle remains research-only (R008: 202 developing, eight mature; earlier blind results insufficient). Do not mark any pattern as passing 90% on the strength of counts or P&L.
+
+## Work sequence
+1. Audit 197 flagged records by structural anchor identity and lifecycle. Build a causal dedup challenger only if real duplicates are confirmed; verify prefix behavior and preserve original outputs.
+2. Independently blind-label 144 candidate samples plus randomly selected market periods to measure misses. Expand to meet per-pattern metrics/denominators.
+3. Fix one pattern or class at a time. Re-test on fresh development cases, then freeze challengers and evaluate unchanged on unseen periods.

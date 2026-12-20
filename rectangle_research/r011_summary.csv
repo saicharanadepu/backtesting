@@ -1,0 +1,5 @@
+stage,maturity,model,eligible_events,signals,trades,wins,losses,win_rate_pct,net_usdt,profit_factor,closed_drawdown_pct,overlap_skips,invalid_risk_skips
+breakout,developing,context,202,23,21,4,17,19.047619047619047,-1227.0965428312409,0.48197831571736033,15.042393852295902,0,2
+breakout,developing,full,202,23,21,4,17,19.047619047619047,-1227.0965428312409,0.48197831571736033,15.042393852295902,0,2
+breakout,mature,context,8,0,0,0,0,,0.0,,0.0,0,0
+breakout,mature,full,8,0,0,0,0,,0.0,,0.0,0,0

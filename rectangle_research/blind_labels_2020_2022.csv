@@ -1,0 +1,25 @@
+id,stratum,start,end,label,comment
+B01,control,2021-10-24 22:45:00+00:00,2021-10-25 10:45:00+00:00,past_rectangle,Midchart horizontal range around 61800-62150 already broken upward before cutoff
+B02,R002_only,2020-12-23 05:15:00+00:00,2020-12-23 11:00:00+00:00,reject,Successive higher highs and mixed lows
+B03,R002_only,2021-10-16 19:00:00+00:00,2021-10-17 08:30:00+00:00,reject,Broad upward then downward movement rather than stable boundaries
+B04,R002_only,2022-05-03 00:30:00+00:00,2022-05-03 13:45:00+00:00,ambiguous,Unequal low reactions and late downside expansion
+B05,legacy_only,2020-01-04 23:00:00+00:00,2020-01-05 07:30:00+00:00,valid,Repeated distinct reactions around 7435 and 7485 after impulse
+B06,control,2020-09-06 20:45:00+00:00,2020-09-07 08:45:00+00:00,reject,Descending swing structure
+B07,legacy_only,2022-08-06 07:45:00+00:00,2022-08-06 16:30:00+00:00,valid,Multiple reactions near 23150 and 23220 with contained middle
+B08,R002_only,2022-09-14 05:45:00+00:00,2022-09-14 14:30:00+00:00,ambiguous,Lower boundary widely dispersed and late decline
+B09,legacy_only,2022-11-11 05:45:00+00:00,2022-11-11 14:15:00+00:00,past_rectangle,Midchart range around 17270-17470 broken downward by cutoff
+B10,R001,2022-09-20 20:15:00+00:00,2022-09-21 09:45:00+00:00,valid,Repeated approximate 18800 and 19080 boundary reactions
+B11,R001,2020-07-30 04:45:00+00:00,2020-07-30 12:15:00+00:00,reject,Lower highs with uneven support
+B12,R001,2021-12-28 22:15:00+00:00,2021-12-29 11:30:00+00:00,reject,Large directional swings and uneven lower anchors
+B13,legacy_only,2021-10-29 04:00:00+00:00,2021-10-29 12:45:00+00:00,ambiguous,Lower consolidation after fall but upper reactions uneven and late expansion
+B14,legacy_only,2021-06-23 00:15:00+00:00,2021-06-23 15:45:00+00:00,past_rectangle,Extended horizontal consolidation before late expansion and breakdown
+B15,control,2021-01-06 22:15:00+00:00,2021-01-07 10:15:00+00:00,ambiguous,Trend pause with upper and lower anchor uncertainty
+B16,R002_only,2021-07-01 11:00:00+00:00,2021-07-02 07:45:00+00:00,reject,Multiple directional legs with no stable two-sided zone
+B17,legacy_only,2020-07-21 17:00:00+00:00,2020-07-22 02:00:00+00:00,valid,Repeated lower and upper reactions near 9350 and 9390
+B18,R001,2022-09-08 04:00:00+00:00,2022-09-08 13:45:00+00:00,valid,Two broad alternating swings near 19030 and 19370
+B19,R002_only,2020-06-25 09:15:00+00:00,2020-06-26 00:45:00+00:00,ambiguous,Recovery structure and uneven lows
+B20,control,2020-03-18 05:00:00+00:00,2020-03-18 17:00:00+00:00,reject,V-shaped reversal rather than horizontal rectangle
+B21,R001,2020-02-19 05:30:00+00:00,2020-02-19 18:15:00+00:00,ambiguous,Small midchart range but intermittent large upper excursions
+B22,control,2022-06-25 07:30:00+00:00,2022-06-25 19:30:00+00:00,reject,Directional stair-step decline
+B23,control,2022-01-19 16:15:00+00:00,2022-01-20 04:15:00+00:00,ambiguous,Late range with rising upper reactions
+B24,R001,2021-03-29 12:15:00+00:00,2021-03-29 22:15:00+00:00,reject,Uneven descending structure and poor boundary alignment

@@ -1,0 +1,13 @@
+stage,maturity,model,eligible_events,signals,trades,wins,losses,win_rate_pct,net_usdt,profit_factor,closed_drawdown_pct,overlap_skips,invalid_risk_skips
+breakout,developing,st,124,28,8,2,6,25.0,-354.517679795144,0.5182414818470138,5.970525889885011,0,20
+breakout,developing,st_all,124,14,3,1,2,33.333333333333336,-48.56628103960506,0.7944273077137942,2.362486986938384,0,11
+breakout,developing,textbook,124,31,12,2,10,16.666666666666668,-960.5713760472503,0.2841899984655178,9.605713760472481,0,19
+breakout,mature,st,6,0,0,0,0,,0.0,,0.0,0,0
+breakout,mature,st_all,6,0,0,0,0,,0.0,,0.0,0,0
+breakout,mature,textbook,6,0,0,0,0,,0.0,,0.0,0,0
+retest,developing,st,68,7,3,0,3,0.0,-404.4688260705446,0.0,4.044688260705443,0,4
+retest,developing,st_all,68,4,2,0,2,0.0,-264.2685956625767,0.0,2.6426859566257557,0,2
+retest,developing,textbook,68,9,3,0,3,0.0,-404.4688260705446,0.0,4.044688260705443,0,6
+retest,mature,st,2,0,0,0,0,,0.0,,0.0,0,0
+retest,mature,st_all,2,0,0,0,0,,0.0,,0.0,0,0
+retest,mature,textbook,2,0,0,0,0,,0.0,,0.0,0,0

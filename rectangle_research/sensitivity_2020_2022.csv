@@ -1,0 +1,5 @@
+variant,formations,breakouts,up,down,strict_context,neutral15_context,htf_only,direct_sweep,failed_after_break,retests,retest_expired,unresolved
+R001,49,30,19,11,5,10,11,19,11,13,6,0
+R002-touch075,99,62,35,27,12,22,23,37,17,30,15,0
+R003-width150,49,30,19,11,5,10,11,19,11,13,6,0
+R004-touch075-width150,99,62,35,27,12,22,23,37,17,30,15,0

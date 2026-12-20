@@ -1,0 +1,19 @@
+sample,review_id,retained_review_id,pattern,review
+stratified,9008,9007,Bear Flag Continuation,same_visible_formation
+stratified,11171,11170,Bear Flag Continuation,same_visible_formation
+stratified,40574,40573,Bear Flag Continuation,same_visible_formation
+stratified,43033,43031,Bear Flag Continuation,same_visible_formation
+stratified,62796,62794,Bear Flag Continuation,same_visible_formation
+stratified,65625,65620,Bear Flag Continuation,same_visible_formation
+stratified,11486,11484,Bull Flag Continuation,same_visible_formation
+stratified,15308,15304,Bull Flag Continuation,same_visible_formation
+stratified,38017,38015,Bull Flag Continuation,same_visible_formation
+stratified,42345,42344,Bull Flag Continuation,same_visible_formation
+stratified,70447,70446,Bull Flag Continuation,same_visible_formation
+stratified,62422,62421,Bull Flag Continuation,same_visible_formation
+longest_delays,63317,63305,Bear Flag Continuation,same_visible_formation
+longest_delays,37279,37274,Bear Flag Continuation,same_visible_formation
+longest_delays,46538,46534,Bear Flag Continuation,same_visible_formation
+longest_delays,32771,32769,Bull Flag Continuation,ambiguous_possible_new_pullback
+longest_delays,19150,19139,Bull Flag Continuation,ambiguous_possible_new_pullback
+longest_delays,36831,36828,Bull Flag Continuation,ambiguous_possible_new_pullback

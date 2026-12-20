@@ -1,0 +1,7 @@
+removed,all_candidates_passing,old_clear_passing,old_reject_passing,old_ambiguous_passing,fresh_selected_clear_passing,fresh_selected_reject_passing,fresh_selected_ambiguous_passing
+none,41,0,0,2,5,3,4
+pole_efficiency,196,1,0,4,5,3,4
+pull_width_ratio,80,0,1,2,5,3,4
+pull_direction,42,0,0,2,5,3,4
+channel_residual_ratio,42,0,0,2,5,3,4
+volatility_ratio,56,0,0,2,5,3,4

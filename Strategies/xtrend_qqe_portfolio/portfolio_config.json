@@ -1,0 +1,47 @@
+{
+  "portfolio_id": "xtrend_qqe_15m",
+  "portfolio_name": "XTrend + QQE 15m — Isolated Test Portfolio",
+  "starting_capital_usd": 10000,
+  "isolation": {
+    "separate_ledger": true,
+    "separate_positions": true,
+    "separate_pnl": true,
+    "separate_trade_ids": true,
+    "share_market_data_cache_only": true
+  },
+  "timeframe": "15m",
+  "assets": {
+    "BTC": {
+      "allocation_pct": 50,
+      "allocated_capital_usd": 5000
+    },
+    "ETH": {
+      "allocation_pct": 25,
+      "allocated_capital_usd": 2500
+    },
+    "ZEC": {
+      "allocation_pct": 25,
+      "allocated_capital_usd": 2500
+    }
+  },
+  "signals": {
+    "long_entry": "XTrend bullish/green AND QQE bullish crossover; evaluate on closed 15m candles",
+    "short_entry": "XTrend bearish/red AND QQE bearish crossover; evaluate on closed 15m candles",
+    "long_exit": "XTrend bearish/red AND QQE bearish crossover",
+    "short_exit": "XTrend bullish/green AND QQE bullish crossover"
+  },
+  "risk": {
+    "stop_loss": "Long below nearest confirmed support; short above nearest confirmed resistance; add configurable ATR buffer",
+    "one_active_position_per_asset": true,
+    "reverse_same_candle": false,
+    "execution": "next bar open after confirmed signal",
+    "take_profit_mode": "compare signal_exit_only against optional fixed-R targets in separate backtest variants",
+    "leverage": null
+  },
+  "validation": {
+    "include_fees": true,
+    "include_slippage": true,
+    "report_per_asset_and_portfolio": true,
+    "out_of_sample": true
+  }
+}
